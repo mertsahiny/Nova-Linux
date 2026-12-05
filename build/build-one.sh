@@ -170,13 +170,13 @@ case "$NOVA_DESKTOP" in
     lxqt)
         DISPLAY_MANAGER="sddm"
         DISPLAY_MANAGER_SERVICE="sddm"
-        DESKTOP_PACKAGES=(lxqt)
+        DESKTOP_PACKAGES=(lxqt pcmanfm-qt)
         SESSION_FILE="lxqt.desktop"
         ;;
     lxde)
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
-        DESKTOP_PACKAGES=(lxde lightdm-gtk-greeter)
+        DESKTOP_PACKAGES=(lxde pcmanfm lightdm-gtk-greeter)
         SESSION_FILE="LXDE.desktop"
         ;;
     mate)
@@ -203,6 +203,7 @@ apt-get install -y --no-install-recommends \
     linux-image-amd64 \
     live-boot \
     network-manager \
+    network-manager-gnome \
     wpasupplicant \
     wireless-regdb \
     rfkill \
@@ -437,6 +438,8 @@ if [[ "$NOVA_INIT" == "openrc" ]]; then
     rc-update add dbus default
     rc-update add elogind default
     rc-update add network-manager default
+    test -x /etc/init.d/network-manager
+    test -L /etc/runlevels/default/network-manager
     rc-update add "$DISPLAY_MANAGER_SERVICE" default
 else
     systemctl --root=/ enable dbus.service NetworkManager.service "$DISPLAY_MANAGER_SERVICE.service"
@@ -498,9 +501,45 @@ if [[ -f "$PWD/Nova Wallpaper.png" ]]; then
     install -D -m 0644 \
         "$PWD/Nova Wallpaper.png" \
         "$ROOTFS/usr/share/wallpapers/Vibes/Nova Wallpaper.png"
+
+    # Seed wallpaper settings for the live user and future users. The ISO
+    # uses --no-install-recommends, so PCManFM managers are installed above.
+    case "$DESKTOP" in
+        lxde)
+            cat > "$ROOTFS/etc/xdg/pcmanfm/LXDE/desktop-items-0.conf" <<'EOF'
+[*]
+wallpaper_mode=stretch
+wallpaper=/usr/share/wallpapers/Vibes/Nova Wallpaper.png
+desktop_bg=#10131b
+desktop_fg=#ffffff
+desktop_shadow=#000000
+show_wm_menu=1
+EOF
+            install -D -m 0644 "$ROOTFS/etc/xdg/pcmanfm/LXDE/desktop-items-0.conf" \
+                "$ROOTFS/etc/skel/.config/pcmanfm/LXDE/desktop-items-0.conf"
+            install -D -m 0644 "$ROOTFS/etc/xdg/pcmanfm/LXDE/desktop-items-0.conf" \
+                "$ROOTFS/home/nova/.config/pcmanfm/LXDE/desktop-items-0.conf"
+            ;;
+        lxqt)
+            cat > "$ROOTFS/etc/xdg/pcmanfm-qt/lxqt/settings.conf" <<'EOF'
+[Desktop]
+WallpaperMode=stretch
+Wallpaper=/usr/share/wallpapers/Vibes/Nova Wallpaper.png
+BgColor=#10131b
+FgColor=#ffffff
+ShadowColor=#000000
+EOF
+            install -D -m 0644 "$ROOTFS/etc/xdg/pcmanfm-qt/lxqt/settings.conf" \
+                "$ROOTFS/etc/skel/.config/pcmanfm-qt/lxqt/settings.conf"
+            install -D -m 0644 "$ROOTFS/etc/xdg/pcmanfm-qt/lxqt/settings.conf" \
+                "$ROOTFS/home/nova/.config/pcmanfm-qt/lxqt/settings.conf"
+            ;;
+    esac
 else
     echo "NOTICE: Nova Wallpaper.png not found."
 fi
+
+chroot "$ROOTFS" chown -R nova:nova /home/nova/.config
 
 echo "==> Preparing the live root mount points"
 
