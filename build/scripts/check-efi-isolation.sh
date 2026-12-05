@@ -9,6 +9,9 @@ if [[ ! -d /sys/firmware/efi/efivars ]]; then
     echo "Restart and choose the UEFI entry for the NOVA USB." >&2
     exit 1
 fi
+if ! mountpoint -q /sys/firmware/efi/efivars; then
+    mount -t efivarfs efivarfs /sys/firmware/efi/efivars
+fi
 
 if ! command -v efibootmgr >/dev/null 2>&1; then
     echo "efibootmgr is missing from the live environment." >&2
@@ -29,6 +32,11 @@ if [[ -z "$selected_guid" ]]; then
     exit 1
 fi
 selected_guid="${selected_guid,,}"
+partition_table="$(lsblk --noheadings --output PTTYPE "$esp_source" | tr -d '[:space:]')"
+if [[ "$partition_table" != "gpt" ]]; then
+    echo "NOVA's isolated UEFI installation requires a GPT-partitioned disk." >&2
+    exit 1
+fi
 
 entries="$(efibootmgr -v)"
 boot_current="$(efibootmgr | awk -F': ' '/^BootCurrent:/ {print tolower($2); exit}')"
