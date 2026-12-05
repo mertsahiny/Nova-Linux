@@ -77,6 +77,13 @@ sed -i \
     -e "s/^  shortVersionedName:.*/  shortVersionedName: \"NOVA $VERSION\"/" \
     "$ROOTFS/usr/share/nova/calamares/branding.desc"
 install -D -m 0644 "$PWD/build/calamares/stylesheet.qss" "$ROOTFS/usr/share/nova/calamares/stylesheet.qss"
+for installer_config in partition.conf bootloader.conf nova-efi-check.conf nova-efi-rename.conf nova-live-cleanup.conf; do
+    install -D -m 0644 "$PWD/build/calamares/$installer_config" "$ROOTFS/usr/share/nova/calamares/$installer_config"
+done
+install -D -m 0755 "$PWD/build/configure-calamares-settings.py" "$ROOTFS/usr/local/lib/nova/configure-calamares-settings.py"
+for installer_script in check-efi-isolation.sh rename-efi-entry.sh finalize-install.sh; do
+    install -D -m 0755 "$PWD/build/scripts/$installer_script" "$ROOTFS/usr/local/lib/nova/$installer_script"
+done
 
 if [[ -f "$PWD/Nova Wallpaper.png" ]]; then
     install -D -m 0644 "$PWD/Nova Wallpaper.png" "$ROOTFS/usr/share/nova/calamares/nova-welcome.png"
