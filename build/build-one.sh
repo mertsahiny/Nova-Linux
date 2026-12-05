@@ -70,6 +70,12 @@ EOF
 echo "==> Staging NOVA Calamares branding"
 install -D -m 0755 "$PWD/build/configure-installer-${INIT}.sh" "$ROOTFS/tmp/nova-configure-installer.sh"
 install -D -m 0644 "$PWD/build/calamares/branding.desc" "$ROOTFS/usr/share/nova/calamares/branding.desc"
+sed -i \
+    -e "s/^  version:.*/  version: \"$VERSION\"/" \
+    -e "s/^  shortVersion:.*/  shortVersion: \"$VERSION\"/" \
+    -e "s/^  versionedName:.*/  versionedName: \"NOVA Linux $VERSION\"/" \
+    -e "s/^  shortVersionedName:.*/  shortVersionedName: \"NOVA $VERSION\"/" \
+    "$ROOTFS/usr/share/nova/calamares/branding.desc"
 install -D -m 0644 "$PWD/build/calamares/stylesheet.qss" "$ROOTFS/usr/share/nova/calamares/stylesheet.qss"
 
 if [[ -f "$PWD/Nova Wallpaper.png" ]]; then
@@ -245,12 +251,14 @@ apt-get install -y --no-install-recommends \
     pipewire-pulse \
     wireplumber \
     bluez \
-    polkit-kde-agent-1 \
     firefox-esr \
     google-chrome-stable \
     fastfetch \
     calamares \
     calamares-settings-debian \
+    efibootmgr \
+    grub-efi-amd64 \
+    os-prober \
     squashfs-tools
 
 echo "==> Applying NOVA Calamares configuration"
@@ -317,24 +325,23 @@ update-locale LANG=en_US.UTF-8
 echo "==> Configuring hostname"
 echo "nova" > /etc/hostname
 
-echo "==> Creating live user"
+echo "==> Creating temporary live-only user"
 
-if ! id nova >/dev/null 2>&1; then
-    useradd -m -s /bin/bash -G sudo,audio,video,plugdev nova
+if ! id nova-live >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -G sudo,audio,video,plugdev nova-live
 fi
 
-# The live desktop must be able to start an automatic graphical session.
-# An empty password is intentional for this temporary live-only account;
-# the installed user's password is configured separately by Calamares.
-passwd -d nova
+# Keep the live account separate from the account created by Calamares.
+# The installer removes this temporary account before completing installation.
+passwd -d nova-live
 
 mkdir -p /etc/sudoers.d
-printf 'nova ALL=(ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/90-nova-live
+printf 'nova-live ALL=(ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/90-nova-live
 chmod 0440 /etc/sudoers.d/90-nova-live
 
 echo "==> Configuring NOVA identity"
 
-cat > /etc/os-release <<EOF
+cat > /usr/lib/os-release <<EOF
 PRETTY_NAME="NOVA Linux ${NOVA_VERSION} (Supernova)"
 NAME="NOVA Linux"
 VERSION_ID="${NOVA_VERSION}"
@@ -342,6 +349,18 @@ VERSION="${NOVA_VERSION} (Supernova)"
 ID=nova
 ID_LIKE=debian
 VERSION_CODENAME=trixie
+HOME_URL="https://github.com/mertsahiny/Nova-Linux"
+SUPPORT_URL="https://github.com/mertsahiny/Nova-Linux/issues"
+BUG_REPORT_URL="https://github.com/mertsahiny/Nova-Linux/issues"
+EOF
+ln -sfn ../usr/lib/os-release /etc/os-release
+printf 'NOVA Linux \\\\n \\\\l\\n' > /etc/issue
+printf 'NOVA Linux\\n' > /etc/issue.net
+
+install -d -m 0755 /etc/default/grub.d
+cat > /etc/default/grub.d/50-nova.cfg <<'EOF'
+GRUB_DISTRIBUTOR="NOVA Linux"
+GRUB_DISABLE_OS_PROBER=false
 EOF
 
 echo "==> Configuring the selected display manager"
@@ -350,7 +369,7 @@ if [[ "$DISPLAY_MANAGER" == "sddm" ]]; then
     mkdir -p /etc/sddm.conf.d
     cat > /etc/sddm.conf.d/nova.conf <<EOF
 [Autologin]
-User=nova
+User=nova-live
 Session=$SESSION_FILE
 Relogin=false
 
@@ -361,7 +380,7 @@ elif [[ "$DISPLAY_MANAGER" == "lightdm" ]]; then
     install -d -m 0755 /etc/lightdm/lightdm.conf.d
     cat > /etc/lightdm/lightdm.conf.d/50-nova.conf <<EOF
 [Seat:*]
-autologin-user=nova
+autologin-user=nova-live
 autologin-user-timeout=0
 autologin-session=${SESSION_FILE%.desktop}
 user-session=${SESSION_FILE%.desktop}
@@ -388,12 +407,12 @@ elif [[ "$DISPLAY_MANAGER" == "gdm3" ]]; then
         sed -i '/^AutomaticLoginEnable=/d; /^AutomaticLogin=/d' /etc/gdm3/daemon.conf
         sed -i '/^\[daemon\]/a\
 AutomaticLoginEnable=True\
-AutomaticLogin=nova' /etc/gdm3/daemon.conf
+AutomaticLogin=nova-live' /etc/gdm3/daemon.conf
     else
         cat >> /etc/gdm3/daemon.conf <<'EOF'
 [daemon]
 AutomaticLoginEnable=True
-AutomaticLogin=nova
+AutomaticLogin=nova-live
 EOF
     fi
 fi
@@ -411,7 +430,7 @@ fi
 
 if [[ "$NOVA_DESKTOP" == "kde" ]]; then
     echo "==> Setting the default KDE appearance to Breeze Dark"
-    mkdir -p /etc/xdg /etc/skel/.config /home/nova/.config
+    mkdir -p /etc/xdg /etc/skel/.config /home/nova-live/.config
     cat > /etc/xdg/kdeglobals <<'EOF'
 [General]
 ColorScheme=BreezeDark
@@ -421,20 +440,20 @@ LookAndFeelPackage=org.kde.breezedark.desktop
 widgetStyle=Breeze
 EOF
     install -D -m 0644 /etc/xdg/kdeglobals /etc/skel/.config/kdeglobals
-    install -D -m 0644 /etc/xdg/kdeglobals /home/nova/.config/kdeglobals
+    install -D -m 0644 /etc/xdg/kdeglobals /home/nova-live/.config/kdeglobals
     cat > /etc/xdg/plasmarc <<'EOF'
 [Theme]
 name=breeze-dark
 EOF
     install -D -m 0644 /etc/xdg/plasmarc /etc/skel/.config/plasmarc
-    install -D -m 0644 /etc/xdg/plasmarc /home/nova/.config/plasmarc
+    install -D -m 0644 /etc/xdg/plasmarc /home/nova-live/.config/plasmarc
 fi
 # Ensure the live user's home and config directories exist for every desktop.
 # Use install -d so ownership is applied at creation time, including on Cinnamon.
-install -d -m 0755 -o nova -g nova /home/nova
-install -d -m 0755 -o nova -g nova /home/nova/.config
-test -d /home/nova/.config
-test "$(stat -c '%U:%G' /home/nova/.config)" = "nova:nova"
+install -d -m 0755 -o nova -g nova /home/nova-live
+install -d -m 0755 -o nova -g nova /home/nova-live/.config
+test -d /home/nova-live/.config
+test "$(stat -c '%U:%G' /home/nova-live/.config)" = "nova:nova"
 
 echo "==> Configuring Fastfetch"
 
@@ -548,13 +567,13 @@ mkdir -p "$ROOTFS/usr/share/applications"
 CALAMARES_DESKTOP="$ROOTFS/usr/share/applications/nova-installer.desktop"
 
 if [[ -s "$CALAMARES_DESKTOP" ]]; then
-    mkdir -p "$ROOTFS/home/nova/Desktop"
-    cp "$CALAMARES_DESKTOP" "$ROOTFS/home/nova/Desktop/Install NOVA Linux.desktop"
-    chmod 0755 "$ROOTFS/home/nova/Desktop/Install NOVA Linux.desktop"
+    mkdir -p "$ROOTFS/home/nova-live/Desktop"
+    cp "$CALAMARES_DESKTOP" "$ROOTFS/home/nova-live/Desktop/Install NOVA Linux.desktop"
+    chmod 0755 "$ROOTFS/home/nova-live/Desktop/Install NOVA Linux.desktop"
 
-    NOVA_UID="$(chroot "$ROOTFS" id -u nova)"
-    NOVA_GID="$(chroot "$ROOTFS" id -g nova)"
-    chown -R "$NOVA_UID:$NOVA_GID" "$ROOTFS/home/nova"
+    NOVA_UID="$(chroot "$ROOTFS" id -u nova-live)"
+    NOVA_GID="$(chroot "$ROOTFS" id -g nova-live)"
+    chown -R "$NOVA_UID:$NOVA_GID" "$ROOTFS/home/nova-live"
 else
     echo "ERROR: NOVA Calamares desktop entry was not created." >&2
     exit 1
@@ -585,8 +604,8 @@ EOF
     # uses --no-install-recommends, so PCManFM managers are installed above.
     case "$DESKTOP" in
         lxde)
-            install -d -m 0755 "$ROOTFS/home/nova/.config/pcmanfm/LXDE"
-            cat > "$ROOTFS/home/nova/.config/pcmanfm/LXDE/desktop-items-0.conf" <<'EOF'
+            install -d -m 0755 "$ROOTFS/home/nova-live/.config/pcmanfm/LXDE"
+            cat > "$ROOTFS/home/nova-live/.config/pcmanfm/LXDE/desktop-items-0.conf" <<'EOF'
 [*]
 wallpaper_mode=stretch
 wallpaper=/usr/share/wallpapers/Vibes/Nova Wallpaper.png
@@ -595,12 +614,12 @@ desktop_fg=#ffffff
 desktop_shadow=#000000
 show_wm_menu=1
 EOF
-            install -D -m 0644 "$ROOTFS/home/nova/.config/pcmanfm/LXDE/desktop-items-0.conf" \
+            install -D -m 0644 "$ROOTFS/home/nova-live/.config/pcmanfm/LXDE/desktop-items-0.conf" \
                 "$ROOTFS/etc/skel/.config/pcmanfm/LXDE/desktop-items-0.conf"
             ;;
         lxqt)
-            install -d -m 0755 "$ROOTFS/home/nova/.config/pcmanfm-qt/lxqt"
-            cat > "$ROOTFS/home/nova/.config/pcmanfm-qt/lxqt/settings.conf" <<'EOF'
+            install -d -m 0755 "$ROOTFS/home/nova-live/.config/pcmanfm-qt/lxqt"
+            cat > "$ROOTFS/home/nova-live/.config/pcmanfm-qt/lxqt/settings.conf" <<'EOF'
 [Desktop]
 WallpaperMode=stretch
 Wallpaper=/usr/share/wallpapers/Vibes/Nova Wallpaper.png
@@ -608,7 +627,7 @@ BgColor=#10131b
 FgColor=#ffffff
 ShadowColor=#000000
 EOF
-            install -D -m 0644 "$ROOTFS/home/nova/.config/pcmanfm-qt/lxqt/settings.conf" \
+            install -D -m 0644 "$ROOTFS/home/nova-live/.config/pcmanfm-qt/lxqt/settings.conf" \
                 "$ROOTFS/etc/skel/.config/pcmanfm-qt/lxqt/settings.conf"
             ;;
     esac
@@ -616,7 +635,7 @@ else
     echo "NOTICE: Nova Wallpaper.png not found."
 fi
 
-chroot "$ROOTFS" chown -R nova:nova /home/nova/.config
+chroot "$ROOTFS" chown -R nova-live:nova-live /home/nova-live/.config
 
 echo "==> Preparing the live root mount points"
 
@@ -667,7 +686,7 @@ set timeout=5
 set default=0
 
 menuentry "NOVA Linux Live" {
-    linux /live/vmlinuz boot=live components quiet splash username=nova hostname=nova console=tty0 console=ttyS0,115200n8 rw
+    linux /live/vmlinuz boot=live components quiet splash username=nova-live hostname=nova console=tty0 console=ttyS0,115200n8 rw
     initrd /live/initrd.img
 }
 EOF
