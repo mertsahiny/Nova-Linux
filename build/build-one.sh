@@ -365,11 +365,13 @@ elif [[ "$DISPLAY_MANAGER" == "gdm3" ]]; then
     # GDM does not use LightDM/SDDM autologin settings.
     if [[ ! -s /etc/gdm3/daemon.conf ]]; then
         install -d -m 0755 /etc/gdm3
-        printf '[daemon]\\n' > /etc/gdm3/daemon.conf
+        printf '[daemon]\n' > /etc/gdm3/daemon.conf
     fi
-    if grep -q '^\\[daemon\\]' /etc/gdm3/daemon.conf; then
+    if grep -q '^\[daemon\]' /etc/gdm3/daemon.conf; then
         sed -i '/^AutomaticLoginEnable=/d; /^AutomaticLogin=/d' /etc/gdm3/daemon.conf
-        sed -i '/^\\[daemon\\]/a AutomaticLoginEnable=True\\nAutomaticLogin=nova' /etc/gdm3/daemon.conf
+        sed -i '/^\[daemon\]/a\
+AutomaticLoginEnable=True\
+AutomaticLogin=nova' /etc/gdm3/daemon.conf
     else
         cat >> /etc/gdm3/daemon.conf <<'EOF'
 [daemon]
