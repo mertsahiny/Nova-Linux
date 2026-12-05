@@ -53,12 +53,16 @@ cat > "$ROOTFS/etc/apt/sources.list" <<'EOF'
 deb https://deb.debian.org/debian trixie main contrib non-free non-free-firmware
 deb https://deb.debian.org/debian trixie-updates main contrib non-free non-free-firmware
 deb https://security.debian.org/debian-security trixie-security main contrib non-free non-free-firmware
+deb https://deb.debian.org/debian trixie-backports main contrib non-free non-free-firmware
 EOF
 
 echo "==> Staging NOVA Calamares branding"
 install -D -m 0755 "$PWD/build/configure-installer-${INIT}.sh" "$ROOTFS/tmp/nova-configure-installer.sh"
 install -D -m 0644 "$PWD/build/calamares/branding.desc" "$ROOTFS/usr/share/nova/calamares/branding.desc"
 install -D -m 0644 "$PWD/build/calamares/stylesheet.qss" "$ROOTFS/usr/share/nova/calamares/stylesheet.qss"
+for hyprland_config in hyprland.conf hyprpaper.conf waybar.jsonc waybar.css; do
+    install -D -m 0644 "$PWD/build/hyprland/$hyprland_config" "$ROOTFS/usr/share/nova/hyprland/$hyprland_config"
+done
 
 if [[ -f "$PWD/Nova Wallpaper.png" ]]; then
     install -D -m 0644 "$PWD/Nova Wallpaper.png" "$ROOTFS/usr/share/nova/calamares/nova-welcome.png"
@@ -179,6 +183,12 @@ case "$NOVA_DESKTOP" in
         DESKTOP_PACKAGES=(lxde lightdm-gtk-greeter)
         SESSION_FILE="LXDE.desktop"
         ;;
+    hyprland)
+        DISPLAY_MANAGER="sddm"
+        DISPLAY_MANAGER_SERVICE="sddm"
+        DESKTOP_PACKAGES=(hyprland xwayland waybar wofi foot mako-notifier pavucontrol fonts-font-awesome hyprpaper hyprpolkitagent hyprlock xdg-desktop-portal-hyprland xdg-desktop-portal-gtk network-manager-gnome)
+        SESSION_FILE="hyprland.desktop"
+        ;;
     mate)
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
@@ -192,6 +202,12 @@ case "$NOVA_DESKTOP" in
 esac
 
 echo "==> Installing desktop and live system"
+
+if [[ "$NOVA_DESKTOP" == "hyprland" ]]; then
+    echo "==> Installing Hyprland and portals from Debian Trixie Backports"
+    apt-get install -y --no-install-recommends -t trixie-backports \
+        hyprland hyprpaper hyprpolkitagent hyprlock xdg-desktop-portal-hyprland
+fi
 
 apt-get install -y --no-install-recommends \
     dbus \
@@ -372,6 +388,19 @@ install -d -m 0755 -o nova -g nova /home/nova
 install -d -m 0755 -o nova -g nova /home/nova/.config
 test -d /home/nova/.config
 test "$(stat -c '%U:%G' /home/nova/.config)" = "nova:nova"
+
+if [[ "$NOVA_DESKTOP" == "hyprland" ]]; then
+    echo "==> Applying NOVA Hyprland configuration"
+    install -D -m 0644 /usr/share/nova/hyprland/hyprland.conf /etc/skel/.config/hypr/hyprland.conf
+    install -D -m 0644 /usr/share/nova/hyprland/hyprpaper.conf /etc/skel/.config/hypr/hyprpaper.conf
+    install -D -m 0644 /usr/share/nova/hyprland/waybar.jsonc /etc/skel/.config/waybar/config.jsonc
+    install -D -m 0644 /usr/share/nova/hyprland/waybar.css /etc/skel/.config/waybar/style.css
+    install -D -m 0644 /usr/share/nova/hyprland/hyprland.conf /home/nova/.config/hypr/hyprland.conf
+    install -D -m 0644 /usr/share/nova/hyprland/hyprpaper.conf /home/nova/.config/hypr/hyprpaper.conf
+    install -D -m 0644 /usr/share/nova/hyprland/waybar.jsonc /home/nova/.config/waybar/config.jsonc
+    install -D -m 0644 /usr/share/nova/hyprland/waybar.css /home/nova/.config/waybar/style.css
+    chown -R nova:nova /home/nova/.config
+fi
 
 echo "==> Configuring Fastfetch"
 
