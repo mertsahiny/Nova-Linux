@@ -15,6 +15,7 @@ NOVA Linux, Debian 13 Trixie temel alınarak debootstrap ile oluşturulan, erken
 - LXQt
 - LXDE
 - MATE
+- Hyprland (Wayland compositor)
 
 ## Başlatma sistemleri (init)
 
@@ -23,9 +24,9 @@ NOVA iki ayrı init yapılandırmasıyla derlenir:
 - **OpenRC:** Servis yönetimi OpenRC tarafından yapılır; Debian Trixie'de PID 1 olarak `sysvinit-core` kullanılır. Bu yapılandırma `openrc-init` kullanmaz.
 - **systemd:** PID 1 ve servis yönetimi systemd tarafından yapılır.
 
-Her init yapılandırması yedi masaüstü hedefini içerir: toplam **14 yapılandırma kombinasyonu**.
+Her init yapılandırması sekiz masaüstü hedefini içerir: toplam **16 yapılandırma kombinasyonu**.
 
-GNOME'un OpenRC sürümü deneysel kabul edilir. Masaüstü ve donanım uyumluluğu, kullanılan grafik kartına, Wi-Fi yongasına ve diğer donanımlara göre değişebilir.
+GNOME'un OpenRC sürümü deneysel kabul edilir. Hyprland, Debian Trixie Backports deposundan kurulur; Wayland oturumu SDDM üzerinden başlatılır. Masaüstü ve donanım uyumluluğu, kullanılan grafik kartına, Wi-Fi yongasına ve diğer donanımlara göre değişebilir.
 
 ## ISO dosyaları
 
