@@ -35,6 +35,15 @@ jobs:
           grep -q 'ColorScheme=BreezeDark' build/build-one.sh
           grep -q 'mate]' .github/workflows/build-openrc.yml
           grep -q 'mate]' .github/workflows/build-systemd.yml
+          grep -q 'hyprland]' .github/workflows/build-openrc.yml
+          grep -q 'hyprland]' .github/workflows/build-systemd.yml
+          grep -q 'hyprland)' build/build-one.sh
+          grep -q 'trixie-backports' build/build-one.sh
+          grep -q 'xdg-desktop-portal-hyprland' build/build-one.sh
+          test -s build/hyprland/hyprland.conf
+          test -s build/hyprland/hyprpaper.conf
+          test -s build/hyprland/waybar.jsonc
+          test -s build/hyprland/waybar.css
 
       - name: Validate project structure
         run: |
