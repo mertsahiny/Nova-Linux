@@ -4,13 +4,14 @@
 import os
 import re
 import subprocess
+import tempfile
 
 import libcalamares
 
 
 EFI_SYSTEM_PARTITION_TYPE = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 PROTECTED_ENTRY_NAMES = re.compile(
-    r"(debian|ubuntu|windows boot manager|fedora|opensuse|arch)", re.IGNORECASE
+    r"(debian|ubuntu|windows boot manager|fedora|opensuse|archlinux|arch linux)", re.IGNORECASE
 )
 
 
@@ -51,6 +52,36 @@ def efi_entry_partition_guids():
             protected.add(partition_match.group(1).lower())
 
     return protected
+
+
+def existing_efi_files(device):
+    # NVRAM entries are not always present (for example, after a firmware
+    # reset), so inspect an existing filesystem on the selected ESP too.
+    try:
+        filesystem = partition_tag(device, "TYPE")
+    except subprocess.CalledProcessError:
+        filesystem = ""
+    if not filesystem:
+        return []
+
+    with tempfile.TemporaryDirectory(prefix="nova-esp-check-") as mountpoint:
+        mounted = subprocess.run(
+            ["mount", "-o", "ro,nosuid,nodev,noexec", device, mountpoint],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if mounted.returncode != 0:
+            raise RuntimeError(
+                f"Cannot inspect the existing EFI filesystem on {device}: {mounted.stderr.strip()}"
+            )
+        try:
+            efi_root = os.path.join(mountpoint, "EFI")
+            if not os.path.isdir(efi_root):
+                return []
+            return sorted(os.listdir(efi_root))
+        finally:
+            subprocess.run(["umount", mountpoint], check=True)
 
 
 def detected_os_devices():
@@ -113,6 +144,14 @@ def run():
                 "The selected EFI partition is already used by the running OS or another detected OS. "
                 "Do not format or reuse Debian's existing EFI partition. Create a separate EFI System Partition "
                 "for NOVA and mount it at /boot/efi.",
+            )
+
+        existing_efi = existing_efi_files(esp_device)
+        if existing_efi:
+            return (
+                "NOVA EFI partition is not empty",
+                f"The selected EFI partition already contains EFI files: {', '.join(existing_efi)}. "
+                "NOVA requires a separate empty EFI System Partition so it cannot overwrite another bootloader.",
             )
 
         existing_os_devices = detected_os_devices()
