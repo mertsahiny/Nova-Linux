@@ -51,6 +51,10 @@ jobs:
           grep -Fq 'bootloaderEntryName: "NOVA Linux"' build/calamares/branding.desc
           grep -Fq 'insert_before_exec_item("partition", "nova-efi-guard")' build/configure-calamares-settings.py
           grep -Fq 'insert_before_exec_item("users", "shellprocess@nova-live-cleanup")' build/configure-calamares-settings.py
+          grep -Fq 'prepare-install-user.sh' build/calamares/nova-live-cleanup.conf
+          test -s build/scripts/prepare-install-user.sh
+          grep -Fq 'NOVA_GUARD_MODULE' build/configure-installer-openrc.sh
+          grep -Fq 'NOVA_GUARD_MODULE' build/configure-installer-systemd.sh
           grep -Fq 'GRUB_DISABLE_OS_PROBER=false' build/build-one.sh
           grep -Fq 'ID=nova' build/build-one.sh
           grep -Fq 'ID_LIKE=debian' build/build-one.sh
