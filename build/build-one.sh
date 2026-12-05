@@ -87,7 +87,7 @@ chmod +x "$ROOTFS/usr/sbin/policy-rc.d"
 
 echo "==> Entering Debian chroot"
 
-chroot "$ROOTFS" env NOVA_INIT="$INIT" NOVA_DESKTOP="$DESKTOP" /bin/bash -e <<'CHROOT'
+chroot "$ROOTFS" env NOVA_INIT="$INIT" NOVA_DESKTOP="$DESKTOP" NOVA_VERSION="$VERSION" /bin/bash -e <<'CHROOT'
 export DEBIAN_FRONTEND=noninteractive
 
 echo "==> Updating package lists"
@@ -145,7 +145,8 @@ case "$NOVA_DESKTOP" in
     kde)
         DISPLAY_MANAGER="sddm"
         DISPLAY_MANAGER_SERVICE="sddm"
-        DESKTOP_PACKAGES=(kde-plasma-desktop plasma-nm dolphin konsole kate systemsettings ark gwenview kcalc discover breeze polkit-kde-agent-1)
+        DESKTOP_PACKAGES=(kde-plasma-desktop plasma-nm dolphin konsole kate systemsettings ark gwenview kcalc discover breeze)
+        POLKIT_AGENT_PACKAGES=(polkit-kde-agent-1)
         SESSION_FILE="plasma.desktop"
         ;;
     gnome)
@@ -153,36 +154,42 @@ case "$NOVA_DESKTOP" in
         DISPLAY_MANAGER="gdm3"
         DISPLAY_MANAGER_SERVICE="gdm3"
         DESKTOP_PACKAGES=(gnome-core gnome-shell gnome-session)
+        POLKIT_AGENT_PACKAGES=()
         SESSION_FILE="gnome.desktop"
         ;;
     xfce)
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
         DESKTOP_PACKAGES=(xfce4 xfce4-goodies thunar xfce4-terminal lightdm-gtk-greeter)
+        POLKIT_AGENT_PACKAGES=(lxpolkit)
         SESSION_FILE="xfce.desktop"
         ;;
     cinnamon)
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
         DESKTOP_PACKAGES=(cinnamon-desktop-environment lightdm-gtk-greeter)
+        POLKIT_AGENT_PACKAGES=(lxpolkit)
         SESSION_FILE="cinnamon.desktop"
         ;;
     lxqt)
         DISPLAY_MANAGER="sddm"
         DISPLAY_MANAGER_SERVICE="sddm"
         DESKTOP_PACKAGES=(lxqt pcmanfm-qt)
+        POLKIT_AGENT_PACKAGES=(lxqt-policykit)
         SESSION_FILE="lxqt.desktop"
         ;;
     lxde)
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
         DESKTOP_PACKAGES=(lxde pcmanfm lightdm-gtk-greeter)
+        POLKIT_AGENT_PACKAGES=(lxpolkit)
         SESSION_FILE="LXDE.desktop"
         ;;
     mate)
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
         DESKTOP_PACKAGES=(mate-desktop-environment-core mate-desktop-environment-extras caja mate-terminal lightdm-gtk-greeter)
+        POLKIT_AGENT_PACKAGES=(mate-polkit)
         SESSION_FILE="mate.desktop"
         ;;
     *)
@@ -195,6 +202,7 @@ echo "==> Installing desktop and live system"
 
 apt-get install -y --no-install-recommends \
     dbus \
+    dbus-x11 \
     sudo \
     locales \
     ca-certificates \
@@ -212,6 +220,7 @@ apt-get install -y --no-install-recommends \
     xserver-xorg \
     "$DISPLAY_MANAGER" \
     "${DESKTOP_PACKAGES[@]}" \
+    "${POLKIT_AGENT_PACKAGES[@]}" \
     pipewire \
     pipewire-audio \
     pipewire-pulse \
@@ -301,11 +310,11 @@ chmod 0440 /etc/sudoers.d/90-nova-live
 
 echo "==> Configuring NOVA identity"
 
-cat > /etc/os-release <<'EOF'
-PRETTY_NAME="NOVA Linux 0.1.0 (Supernova)"
+cat > /etc/os-release <<EOF
+PRETTY_NAME="NOVA Linux ${NOVA_VERSION} (Supernova)"
 NAME="NOVA Linux"
-VERSION_ID="0.1.0"
-VERSION="0.1.0 (Supernova)"
+VERSION_ID="${NOVA_VERSION}"
+VERSION="${NOVA_VERSION} (Supernova)"
 ID=nova
 ID_LIKE=debian
 VERSION_CODENAME=trixie
@@ -438,11 +447,14 @@ if [[ "$NOVA_INIT" == "openrc" ]]; then
     rc-update add dbus default
     rc-update add elogind default
     rc-update add network-manager default
+    rc-update add bluetooth default
     test -x /etc/init.d/network-manager
+    test -x /etc/init.d/bluetooth
     test -L /etc/runlevels/default/network-manager
+    test -L /etc/runlevels/default/bluetooth
     rc-update add "$DISPLAY_MANAGER_SERVICE" default
 else
-    systemctl --root=/ enable dbus.service NetworkManager.service "$DISPLAY_MANAGER_SERVICE.service"
+    systemctl --root=/ enable dbus.service NetworkManager.service bluetooth.service "$DISPLAY_MANAGER_SERVICE.service"
 fi
 
 
@@ -503,7 +515,7 @@ if [[ -f "$PWD/Nova Wallpaper.png" ]]; then
         "$ROOTFS/usr/share/wallpapers/Vibes/Nova Wallpaper.png"
 
     # Provide a tray-based Wi-Fi control on lightweight desktops.
-    if [[ "$DESKTOP" == "lxde" || "$DESKTOP" == "lxqt" ]]; then
+    if [[ "$DESKTOP" == "xfce" || "$DESKTOP" == "cinnamon" || "$DESKTOP" == "mate" || "$DESKTOP" == "lxde" || "$DESKTOP" == "lxqt" ]]; then
         install -d -m 0755 "$ROOTFS/etc/xdg/autostart"
         cat > "$ROOTFS/etc/xdg/autostart/nm-applet.desktop" <<'EOF'
 [Desktop Entry]
