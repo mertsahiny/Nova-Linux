@@ -31,13 +31,15 @@ The NOVA GRUB menu identifies the system as NOVA Linux. NOVA also enables os-pro
 
 ## Safety checks
 
-Before Calamares applies partition changes, NOVA checks that:
+Before Calamares applies partition changes, NOVA requires manual partitioning and snapshots existing EFI partitions and detected OS roots. After Calamares processes the partition plan and mounts the selected filesystems, NOVA checks that:
 
 - The installer was booted in UEFI mode.
 - Manual partitioning was explicitly selected; automated erase, replace, and alongside modes are refused.
 - The selected EFI partition is a GPT EFI System Partition.
 - The selected EFI partition is not the ESP used by the current or known existing OS boot entries.
 - The selected root partition is not detected by os-prober as an existing operating system.
+
+**The Calamares summary is critical:** inspect it before confirming installation. If Debian's EFI, root, home, or any other existing partition is marked for formatting or deletion, cancel immediately. The post-partition checks are an additional stop, not a substitute for reviewing the summary; Calamares may already have applied the partition operations by the time those checks run.
 
 If these checks cannot be completed, the installer stops rather than proceeding with an unchecked disk layout.
 
