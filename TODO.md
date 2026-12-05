@@ -4,7 +4,7 @@
 
 - [x] Debian 13 Trixie debootstrap root filesystem
 - [x] Shared ISO builder for OpenRC and systemd
-- [x] KDE Plasma, GNOME, Xfce, Cinnamon, LXQt, LXDE and MATE targets
+- [x] KDE Plasma, GNOME, Xfce, Cinnamon, LXQt, LXDE, MATE and Hyprland targets
 - [x] BIOS/UEFI hybrid ISO generation with GRUB
 - [x] SquashFS live filesystem
 - [x] Calamares branding and installer launcher
@@ -15,7 +15,7 @@
 
 ## Release-blocking QA
 
-- [ ] Build all 14 init/desktop combinations successfully
+- [ ] Build all 16 init/desktop combinations successfully
 - [ ] Boot-test all 14 images in QEMU (not only KDE)
 - [ ] Test Calamares installation to a disposable UEFI VM disk for both init systems
 - [ ] Verify NOVA UEFI NVRAM entry is renamed to NOVA and Debian entry remains unchanged
@@ -39,6 +39,7 @@
 - Legacy BIOS installation and Secure Boot have not yet been validated.
 
 - GNOME on OpenRC remains experimental.
+- Hyprland uses Debian Trixie Backports and still needs graphical-session testing on both init systems.
 - A successful ISO build does not prove hardware compatibility.
 - QEMU serial boot checks do not prove that a graphical session or installer works.
 - PipeWire startup and audio behavior still require explicit OpenRC testing.
