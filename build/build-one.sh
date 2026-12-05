@@ -532,8 +532,8 @@ EOF
     # uses --no-install-recommends, so PCManFM managers are installed above.
     case "$DESKTOP" in
         lxde)
-            install -d -m 0755 "$ROOTFS/etc/xdg/pcmanfm/LXDE"
-            cat > "$ROOTFS/etc/xdg/pcmanfm/LXDE/desktop-items-0.conf" <<'EOF'
+            install -d -m 0755 "$ROOTFS/home/nova/.config/pcmanfm/LXDE"
+            cat > "$ROOTFS/home/nova/.config/pcmanfm/LXDE/desktop-items-0.conf" <<'EOF'
 [*]
 wallpaper_mode=stretch
 wallpaper=/usr/share/wallpapers/Vibes/Nova Wallpaper.png
@@ -542,14 +542,12 @@ desktop_fg=#ffffff
 desktop_shadow=#000000
 show_wm_menu=1
 EOF
-            install -D -m 0644 "$ROOTFS/etc/xdg/pcmanfm/LXDE/desktop-items-0.conf" \
+            install -D -m 0644 "$ROOTFS/home/nova/.config/pcmanfm/LXDE/desktop-items-0.conf" \
                 "$ROOTFS/etc/skel/.config/pcmanfm/LXDE/desktop-items-0.conf"
-            install -D -m 0644 "$ROOTFS/etc/xdg/pcmanfm/LXDE/desktop-items-0.conf" \
-                "$ROOTFS/home/nova/.config/pcmanfm/LXDE/desktop-items-0.conf"
             ;;
         lxqt)
-            install -d -m 0755 "$ROOTFS/etc/xdg/pcmanfm-qt/lxqt"
-            cat > "$ROOTFS/etc/xdg/pcmanfm-qt/lxqt/settings.conf" <<'EOF'
+            install -d -m 0755 "$ROOTFS/home/nova/.config/pcmanfm-qt/lxqt"
+            cat > "$ROOTFS/home/nova/.config/pcmanfm-qt/lxqt/settings.conf" <<'EOF'
 [Desktop]
 WallpaperMode=stretch
 Wallpaper=/usr/share/wallpapers/Vibes/Nova Wallpaper.png
@@ -557,10 +555,8 @@ BgColor=#10131b
 FgColor=#ffffff
 ShadowColor=#000000
 EOF
-            install -D -m 0644 "$ROOTFS/etc/xdg/pcmanfm-qt/lxqt/settings.conf" \
+            install -D -m 0644 "$ROOTFS/home/nova/.config/pcmanfm-qt/lxqt/settings.conf" \
                 "$ROOTFS/etc/skel/.config/pcmanfm-qt/lxqt/settings.conf"
-            install -D -m 0644 "$ROOTFS/etc/xdg/pcmanfm-qt/lxqt/settings.conf" \
-                "$ROOTFS/home/nova/.config/pcmanfm-qt/lxqt/settings.conf"
             ;;
     esac
 else
