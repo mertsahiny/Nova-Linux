@@ -146,6 +146,7 @@ case "$NOVA_DESKTOP" in
         DISPLAY_MANAGER="sddm"
         DISPLAY_MANAGER_SERVICE="sddm"
         DESKTOP_PACKAGES=(kde-plasma-desktop plasma-nm dolphin konsole kate systemsettings ark gwenview kcalc discover breeze)
+        NETWORK_APPLET_PACKAGES=()
         POLKIT_AGENT_PACKAGES=(polkit-kde-agent-1)
         SESSION_FILE="plasma.desktop"
         ;;
@@ -154,6 +155,7 @@ case "$NOVA_DESKTOP" in
         DISPLAY_MANAGER="gdm3"
         DISPLAY_MANAGER_SERVICE="gdm3"
         DESKTOP_PACKAGES=(gnome-core gnome-shell gnome-session)
+        NETWORK_APPLET_PACKAGES=()
         POLKIT_AGENT_PACKAGES=()
         SESSION_FILE="gnome.desktop"
         ;;
@@ -161,6 +163,7 @@ case "$NOVA_DESKTOP" in
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
         DESKTOP_PACKAGES=(xfce4 xfce4-goodies thunar xfce4-terminal lightdm-gtk-greeter)
+        NETWORK_APPLET_PACKAGES=(network-manager-gnome)
         POLKIT_AGENT_PACKAGES=(lxpolkit)
         SESSION_FILE="xfce.desktop"
         ;;
@@ -168,6 +171,7 @@ case "$NOVA_DESKTOP" in
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
         DESKTOP_PACKAGES=(cinnamon-desktop-environment lightdm-gtk-greeter)
+        NETWORK_APPLET_PACKAGES=(network-manager-gnome)
         POLKIT_AGENT_PACKAGES=(lxpolkit)
         SESSION_FILE="cinnamon.desktop"
         ;;
@@ -175,6 +179,7 @@ case "$NOVA_DESKTOP" in
         DISPLAY_MANAGER="sddm"
         DISPLAY_MANAGER_SERVICE="sddm"
         DESKTOP_PACKAGES=(lxqt pcmanfm-qt)
+        NETWORK_APPLET_PACKAGES=(network-manager-gnome)
         POLKIT_AGENT_PACKAGES=(lxqt-policykit)
         SESSION_FILE="lxqt.desktop"
         ;;
@@ -182,6 +187,7 @@ case "$NOVA_DESKTOP" in
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
         DESKTOP_PACKAGES=(lxde pcmanfm lightdm-gtk-greeter)
+        NETWORK_APPLET_PACKAGES=(network-manager-gnome)
         POLKIT_AGENT_PACKAGES=(lxpolkit)
         SESSION_FILE="LXDE.desktop"
         ;;
@@ -189,6 +195,7 @@ case "$NOVA_DESKTOP" in
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
         DESKTOP_PACKAGES=(mate-desktop-environment-core mate-desktop-environment-extras caja mate-terminal lightdm-gtk-greeter)
+        NETWORK_APPLET_PACKAGES=(network-manager-gnome)
         POLKIT_AGENT_PACKAGES=(mate-polkit)
         SESSION_FILE="mate.desktop"
         ;;
@@ -211,7 +218,6 @@ apt-get install -y --no-install-recommends \
     linux-image-amd64 \
     live-boot \
     network-manager \
-    network-manager-gnome \
     wpasupplicant \
     wireless-regdb \
     rfkill \
@@ -220,6 +226,7 @@ apt-get install -y --no-install-recommends \
     xserver-xorg \
     "$DISPLAY_MANAGER" \
     "${DESKTOP_PACKAGES[@]}" \
+    "${NETWORK_APPLET_PACKAGES[@]}" \
     "${POLKIT_AGENT_PACKAGES[@]}" \
     pipewire \
     pipewire-audio \
@@ -353,6 +360,33 @@ user-background=false
 theme-name=Adwaita-dark
 icon-theme-name=Adwaita
 xft-antialias=true
+EOF
+elif [[ "$DISPLAY_MANAGER" == "gdm3" ]]; then
+    # GDM does not use LightDM/SDDM autologin settings.
+    if [[ ! -s /etc/gdm3/daemon.conf ]]; then
+        install -d -m 0755 /etc/gdm3
+        printf '[daemon]\\n' > /etc/gdm3/daemon.conf
+    fi
+    if grep -q '^\\[daemon\\]' /etc/gdm3/daemon.conf; then
+        sed -i '/^AutomaticLoginEnable=/d; /^AutomaticLogin=/d' /etc/gdm3/daemon.conf
+        sed -i '/^\\[daemon\\]/a AutomaticLoginEnable=True\\nAutomaticLogin=nova' /etc/gdm3/daemon.conf
+    else
+        cat >> /etc/gdm3/daemon.conf <<'EOF'
+[daemon]
+AutomaticLoginEnable=True
+AutomaticLogin=nova
+EOF
+    fi
+fi
+
+if [[ "$NOVA_DESKTOP" == "xfce" || "$NOVA_DESKTOP" == "cinnamon" ]]; then
+    install -d -m 0755 /etc/xdg/autostart
+    cat > /etc/xdg/autostart/nova-polkit-agent.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=PolicyKit Authentication Agent
+Exec=lxpolkit
+NoDisplay=true
 EOF
 fi
 
