@@ -36,7 +36,7 @@ selected_guid="${selected_guid,,}"
 # These snapshots were taken before Calamares began changing partitions.
 # They let this post-partition check identify an ESP/root that belonged to an
 # existing OS even if the partition's filesystem has since been reformatted.
-if [[ ! -s /run/nova-protected-esp-guids || ! -f /run/nova-protected-root-devices ]]; then
+if [[ ! -f /run/nova-protected-esp-guids || ! -f /run/nova-protected-root-devices ]]; then
     echo "NOVA's pre-partition OS snapshot is missing; refusing to continue." >&2
     exit 1
 fi
