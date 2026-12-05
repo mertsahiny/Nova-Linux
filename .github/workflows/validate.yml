@@ -61,6 +61,9 @@ jobs:
           grep -Fq 'rc-update add bluetooth default' build/build-one.sh
           grep -Fq 'bluetooth.service' build/build-one.sh
           grep -Fq 'dbus-x11' build/build-one.sh
+          grep -Fq 'AutomaticLogin=nova' build/build-one.sh
+          grep -Fq 'tr_TR.UTF-8 UTF-8' build/build-one.sh
+          grep -Fq 'nova-root-(openrc|systemd)' build/build-one.sh
           grep -Fq 'nm-applet' build/build-one.sh
           grep -Fq 'pcmanfm-qt' build/build-one.sh
           grep -Fq 'wallpaper_mode=stretch' build/build-one.sh
