@@ -81,7 +81,7 @@ for installer_config in partition.conf bootloader.conf nova-efi-check.conf nova-
     install -D -m 0644 "$PWD/build/calamares/$installer_config" "$ROOTFS/usr/share/nova/calamares/$installer_config"
 done
 install -D -m 0755 "$PWD/build/configure-calamares-settings.py" "$ROOTFS/usr/local/lib/nova/configure-calamares-settings.py"
-for installer_script in check-efi-isolation.sh rename-efi-entry.sh finalize-install.sh; do
+for installer_script in check-efi-isolation.sh rename-efi-entry.sh prepare-install-user.sh; do
     install -D -m 0755 "$PWD/build/scripts/$installer_script" "$ROOTFS/usr/local/lib/nova/$installer_script"
 done
 install -D -m 0644 "$PWD/build/calamares/modules/nova-efi-guard/module.desc" "$ROOTFS/usr/lib/calamares/modules/nova-efi-guard/module.desc"
