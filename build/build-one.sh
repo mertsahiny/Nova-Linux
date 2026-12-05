@@ -145,7 +145,7 @@ case "$NOVA_DESKTOP" in
     kde)
         DISPLAY_MANAGER="sddm"
         DISPLAY_MANAGER_SERVICE="sddm"
-        DESKTOP_PACKAGES=(kde-plasma-desktop dolphin konsole kate systemsettings ark gwenview kcalc discover breeze polkit-kde-agent-1)
+        DESKTOP_PACKAGES=(kde-plasma-desktop plasma-nm dolphin konsole kate systemsettings ark gwenview kcalc discover breeze polkit-kde-agent-1)
         SESSION_FILE="plasma.desktop"
         ;;
     gnome)
