@@ -17,8 +17,9 @@ fi
 
 # This builder deletes and recreates its temporary work directories. Refuse
 # unsafe overrides so a typo or accidental ROOTFS=/ cannot erase host data.
-if [[ "$ROOTFS" != /nova-root-* || "$ISO_ROOT" != /nova-iso-* ]]; then
-    echo "ERROR: ROOTFS must be under /nova-root-* and ISO_ROOT under /nova-iso-*." >&2
+if [[ ! "$ROOTFS" =~ ^/nova-root-(openrc|systemd)-(kde|gnome|xfce|cinnamon|lxqt|lxde|mate)$ ||
+      ! "$ISO_ROOT" =~ ^/nova-iso-(openrc|systemd)-(kde|gnome|xfce|cinnamon|lxqt|lxde|mate)$ ]]; then
+    echo "ERROR: Refusing unsafe work paths; use the builder's standard /nova-root-* and /nova-iso-* paths." >&2
     exit 1
 fi
 if [[ "$ROOTFS" == "$ISO_ROOT" || "$ROOTFS" == "$ISO_ROOT"/* || "$ISO_ROOT" == "$ROOTFS"/* ]]; then
