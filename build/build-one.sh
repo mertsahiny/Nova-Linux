@@ -364,9 +364,9 @@ BUG_REPORT_URL="https://github.com/mertsahiny/Nova-Linux/issues"
 EOF
 ln -sfn ../usr/lib/os-release /etc/os-release
 cat > /etc/issue <<'EOF'
-NOVA Linux \\n \\l
+NOVA Linux \n \l
 EOF
-printf 'NOVA Linux\\n' > /etc/issue.net
+printf 'NOVA Linux\n' > /etc/issue.net
 
 install -d -m 0755 /etc/default/grub.d
 cat > /etc/default/grub.d/50-nova.cfg <<'EOF'
