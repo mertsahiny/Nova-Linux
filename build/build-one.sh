@@ -17,7 +17,7 @@ fi
 
 # This builder deletes and recreates its temporary work directories. Refuse
 # unsafe overrides so a typo or accidental ROOTFS=/ cannot erase host data.
-if [[ ! "$ROOTFS" =~ ^/nova-root-(openrc|systemd)-(kde|gnome|xfce|cinnamon|lxqt|lxde|mate)$ ||
+if [[ ! "$ROOTFS" =~ ^/nova-root-(openrc|systemd)-(kde|gnome|xfce|cinnamon|lxqt|lxde|mate|hyprland)$ ||
       ! "$ISO_ROOT" =~ ^/nova-iso-(openrc|systemd)-(kde|gnome|xfce|cinnamon|lxqt|lxde|mate)$ ]]; then
     echo "ERROR: Refusing unsafe work paths; use the builder's standard /nova-root-* and /nova-iso-* paths." >&2
     exit 1
@@ -65,6 +65,7 @@ cat > "$ROOTFS/etc/apt/sources.list" <<'EOF'
 deb https://deb.debian.org/debian trixie main contrib non-free non-free-firmware
 deb https://deb.debian.org/debian trixie-updates main contrib non-free non-free-firmware
 deb https://security.debian.org/debian-security trixie-security main contrib non-free non-free-firmware
+deb https://deb.debian.org/debian trixie-backports main contrib non-free non-free-firmware
 EOF
 
 echo "==> Staging NOVA Calamares branding"
@@ -86,6 +87,9 @@ for installer_script in check-efi-isolation.sh rename-efi-entry.sh prepare-insta
 done
 install -D -m 0644 "$PWD/build/calamares/modules/nova-efi-guard/module.desc" "$ROOTFS/usr/lib/calamares/modules/nova-efi-guard/module.desc"
 install -D -m 0644 "$PWD/build/calamares/modules/nova-efi-guard/main.py" "$ROOTFS/usr/lib/calamares/modules/nova-efi-guard/main.py"
+for hyprland_config in hyprland.conf hyprpaper.conf waybar.jsonc waybar.css; do
+    install -D -m 0644 "$PWD/build/hyprland/$hyprland_config" "$ROOTFS/usr/share/nova/hyprland/$hyprland_config"
+done
 
 if [[ -f "$PWD/Nova Wallpaper.png" ]]; then
     install -D -m 0644 "$PWD/Nova Wallpaper.png" "$ROOTFS/usr/share/nova/calamares/nova-welcome.png"
@@ -218,6 +222,14 @@ case "$NOVA_DESKTOP" in
         POLKIT_AGENT_PACKAGES=(lxpolkit)
         SESSION_FILE="LXDE.desktop"
         ;;
+    hyprland)
+        DISPLAY_MANAGER="sddm"
+        DISPLAY_MANAGER_SERVICE="sddm"
+        DESKTOP_PACKAGES=(hyprland xwayland waybar wofi foot mako-notifier hyprpaper hyprpolkitagent xdg-desktop-portal-hyprland)
+        NETWORK_APPLET_PACKAGES=(network-manager-gnome)
+        POLKIT_AGENT_PACKAGES=()
+        SESSION_FILE="hyprland.desktop"
+        ;;
     mate)
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
@@ -233,6 +245,12 @@ case "$NOVA_DESKTOP" in
 esac
 
 echo "==> Installing desktop and live system"
+
+if [[ "$NOVA_DESKTOP" == "hyprland" ]]; then
+    echo "==> Installing Hyprland from Debian Trixie Backports"
+    apt-get install -y --no-install-recommends -t trixie-backports \
+        hyprland hyprpaper hyprpolkitagent xdg-desktop-portal-hyprland
+fi
 
 apt-get install -y --no-install-recommends \
     dbus \
@@ -437,6 +455,18 @@ Name=PolicyKit Authentication Agent
 Exec=lxpolkit
 NoDisplay=true
 EOF
+fi
+
+if [[ "$NOVA_DESKTOP" == "hyprland" ]]; then
+    echo "==> Installing NOVA Hyprland desktop configuration"
+    install -D -m 0644 /usr/share/nova/hyprland/hyprland.conf /etc/skel/.config/hypr/hyprland.conf
+    install -D -m 0644 /usr/share/nova/hyprland/hyprpaper.conf /etc/skel/.config/hypr/hyprpaper.conf
+    install -D -m 0644 /usr/share/nova/hyprland/waybar.jsonc /etc/skel/.config/waybar/config.jsonc
+    install -D -m 0644 /usr/share/nova/hyprland/waybar.css /etc/skel/.config/waybar/style.css
+    install -D -m 0644 /usr/share/nova/hyprland/hyprland.conf /home/nova-live/.config/hypr/hyprland.conf
+    install -D -m 0644 /usr/share/nova/hyprland/hyprpaper.conf /home/nova-live/.config/hypr/hyprpaper.conf
+    install -D -m 0644 /usr/share/nova/hyprland/waybar.jsonc /home/nova-live/.config/waybar/config.jsonc
+    install -D -m 0644 /usr/share/nova/hyprland/waybar.css /home/nova-live/.config/waybar/style.css
 fi
 
 if [[ "$NOVA_DESKTOP" == "kde" ]]; then
