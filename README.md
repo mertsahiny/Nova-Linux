@@ -64,3 +64,12 @@ NetworkManager, wpa_supplicant ve yaygın Intel, Realtek, Atheros, Broadcom ve M
 GitHub Actions shell sözdizimini, temel yapılandırma dosyalarını ve ISO yapısını kontrol eder. OpenRC ve systemd iş akışları KDE ISO'su için QEMU açılış kontrolü de yapar. Bu kontrol, yedi masaüstünün tamamının fiziksel donanımda test edildiği anlamına gelmez.
 
 Katkı veya hata bildirimi öncesinde lütfen hangi init sürümünü, masaüstünü ve donanımı kullandığınızı belirtin.
+
+
+## Kurulum ve çift önyükleme
+
+NOVA'nın grafik kurucusu Calamares'tir. Kurulum şu anda güvenli yan yana kurulum için UEFI modunu ve NOVA'ya ayrılmış ayrı bir EFI System Partition (ESP) gerektirir. Debian'ın mevcut EFI bölümünü yeniden kullanmaz veya biçimlendirmez.
+
+Kurulum öncesinde boş alan hazırlayın. Calamares içinde elle bölümleme seçin ve yalnızca NOVA için oluşturduğunuz yeni bölümleri biçimlendirin. Ayrıntılı bölüm düzeni, UEFI menüsündeki NOVA adı ve güvenlik kontrolleri için [kurulum kılavuzuna](docs/installation.md) bakın.
+
+**Önemli:** Eski BIOS/CSM kurulumları şu an güvenlik nedeniyle engellenir. Secure Boot ve gerçek donanımda kurulum henüz doğrulanmamıştır. Bu dal test edilmeden mevcut Debian kurulumunun bulunduğu diske kurulum yapmayın.
