@@ -102,6 +102,19 @@ def detected_os_devices():
 
 def run():
     storage = libcalamares.globalstorage
+
+    # Do not permit Calamares' automated erase/replace/alongside modes. Those
+    # modes can repartition a whole disk before the later checks can protect it.
+    choices = storage.value("partitionChoices") or {}
+    install_choice = choices.get("install")
+    if install_choice != "manual":
+        return (
+            "Choose manual partitioning",
+            "NOVA only permits manual partitioning in this safety-first installer. "
+            "The erase, replace, and alongside modes are disabled so the installer "
+            "cannot automatically repartition a disk containing Debian.",
+        )
+
     firmware = storage.value("firmwareType")
     if firmware != "efi":
         return (
