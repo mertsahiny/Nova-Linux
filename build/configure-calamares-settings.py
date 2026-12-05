@@ -108,7 +108,7 @@ if not re.search(r"(?m)^\s*-\s*grubcfg\s*$", text):
     insert_before_once("bootloader", "grubcfg")
 
 insert_after_once("bootloader", "shellprocess@nova-efi-rename")
-insert_after_once("shellprocess@nova-efi-rename", "shellprocess@nova-live-cleanup")
+insert_before_exec_item("users", "shellprocess@nova-live-cleanup")
 
 settings.write_text(text, encoding="utf-8")
 print(f"Updated Calamares settings: {settings}")
