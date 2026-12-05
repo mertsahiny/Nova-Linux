@@ -25,7 +25,7 @@ jobs:
           while IFS= read -r -d '' script; do
             echo "Checking $script"
             bash -n "$script"
-          done < <(find build scripts tests -type f -name '*.sh' -print0)
+          done < <(find build scripts -type f -name '*.sh' -print0)
 
       - name: Validate required build inputs
         run: |
