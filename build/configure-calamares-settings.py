@@ -45,22 +45,32 @@ else:
 
 def insert_before_once(anchor: str, item: str) -> None:
     global text
-    item_pattern = rf"(?m)^[ \\t]*-[ \\t]*{re.escape(item)}[ \\t]*$"
+    item_pattern = rf"(?m)^ *- *{re.escape(item)} *$"
     if re.search(item_pattern, text):
         return
-    pattern = rf"(?m)^([ \\t]*)-[ \\t]*{re.escape(anchor)}[ \\t]*$"
-    text, count = re.subn(pattern, rf"\\1- {item}\\n\\1- {anchor}", text, count=1)
+    pattern = rf"(?m)^( *)- *{re.escape(anchor)} *$"
+
+    def replace(match: re.Match[str]) -> str:
+        indent = match.group(1)
+        return f"{indent}- {item}\\n{indent}- {anchor}"
+
+    text, count = re.subn(pattern, replace, text, count=1)
     if count != 1:
         raise SystemExit(f"Could not find Calamares sequence item: {anchor}")
 
 
 def insert_after_once(anchor: str, item: str) -> None:
     global text
-    item_pattern = rf"(?m)^[ \\t]*-[ \\t]*{re.escape(item)}[ \\t]*$"
+    item_pattern = rf"(?m)^ *- *{re.escape(item)} *$"
     if re.search(item_pattern, text):
         return
-    pattern = rf"(?m)^([ \\t]*)-[ \\t]*{re.escape(anchor)}[ \\t]*$"
-    text, count = re.subn(pattern, rf"\\1- {anchor}\\n\\1- {item}", text, count=1)
+    pattern = rf"(?m)^( *)- *{re.escape(anchor)} *$"
+
+    def replace(match: re.Match[str]) -> str:
+        indent = match.group(1)
+        return f"{indent}- {anchor}\\n{indent}- {item}"
+
+    text, count = re.subn(pattern, replace, text, count=1)
     if count != 1:
         raise SystemExit(f"Could not find Calamares sequence item: {anchor}")
 
