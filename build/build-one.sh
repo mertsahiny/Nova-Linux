@@ -506,6 +506,7 @@ if [[ -f "$PWD/Nova Wallpaper.png" ]]; then
     # uses --no-install-recommends, so PCManFM managers are installed above.
     case "$DESKTOP" in
         lxde)
+            install -d -m 0755 "$ROOTFS/etc/xdg/pcmanfm/LXDE"
             cat > "$ROOTFS/etc/xdg/pcmanfm/LXDE/desktop-items-0.conf" <<'EOF'
 [*]
 wallpaper_mode=stretch
@@ -521,6 +522,7 @@ EOF
                 "$ROOTFS/home/nova/.config/pcmanfm/LXDE/desktop-items-0.conf"
             ;;
         lxqt)
+            install -d -m 0755 "$ROOTFS/etc/xdg/pcmanfm-qt/lxqt"
             cat > "$ROOTFS/etc/xdg/pcmanfm-qt/lxqt/settings.conf" <<'EOF'
 [Desktop]
 WallpaperMode=stretch
