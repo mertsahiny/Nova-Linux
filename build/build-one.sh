@@ -18,7 +18,7 @@ fi
 # This builder deletes and recreates its temporary work directories. Refuse
 # unsafe overrides so a typo or accidental ROOTFS=/ cannot erase host data.
 if [[ ! "$ROOTFS" =~ ^/nova-root-(openrc|systemd)-(kde|gnome|xfce|cinnamon|lxqt|lxde|mate|hyprland)$ ||
-      ! "$ISO_ROOT" =~ ^/nova-iso-(openrc|systemd)-(kde|gnome|xfce|cinnamon|lxqt|lxde|mate)$ ]]; then
+      ! "$ISO_ROOT" =~ ^/nova-iso-(openrc|systemd)-(kde|gnome|xfce|cinnamon|lxqt|lxde|mate|hyprland)$ ]]; then
     echo "ERROR: Refusing unsafe work paths; use the builder's standard /nova-root-* and /nova-iso-* paths." >&2
     exit 1
 fi
@@ -225,7 +225,7 @@ case "$NOVA_DESKTOP" in
     hyprland)
         DISPLAY_MANAGER="sddm"
         DISPLAY_MANAGER_SERVICE="sddm"
-        DESKTOP_PACKAGES=(hyprland xwayland waybar wofi foot mako-notifier hyprpaper hyprpolkitagent xdg-desktop-portal-hyprland)
+        DESKTOP_PACKAGES=(hyprland xwayland waybar wofi foot mako-notifier pavucontrol hyprpaper hyprpolkitagent hyprlock xdg-desktop-portal-hyprland xdg-desktop-portal-gtk)
         NETWORK_APPLET_PACKAGES=(network-manager-gnome)
         POLKIT_AGENT_PACKAGES=()
         SESSION_FILE="hyprland.desktop"
@@ -249,7 +249,7 @@ echo "==> Installing desktop and live system"
 if [[ "$NOVA_DESKTOP" == "hyprland" ]]; then
     echo "==> Installing Hyprland from Debian Trixie Backports"
     apt-get install -y --no-install-recommends -t trixie-backports \
-        hyprland hyprpaper hyprpolkitagent xdg-desktop-portal-hyprland
+        hyprland hyprpaper hyprpolkitagent hyprlock xdg-desktop-portal-hyprland
 fi
 
 apt-get install -y --no-install-recommends \
