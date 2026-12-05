@@ -74,6 +74,31 @@ def insert_after_once(anchor: str, item: str) -> None:
     if count != 1:
         raise SystemExit(f"Could not find Calamares sequence item: {anchor}")
 
+def insert_before_exec_item(anchor: str, item: str) -> None:
+    global text
+    item_pattern = rf"(?m)^ *- *{re.escape(item)} *$"
+    if re.search(item_pattern, text):
+        return
+    exec_match = re.search(r"(?m)^ *- *exec: *$", text)
+    if not exec_match:
+        raise SystemExit("Could not find Calamares exec phase")
+    before_exec, exec_tail = text[:exec_match.end()], text[exec_match.end():]
+    pattern = rf"(?m)^( *)- *{re.escape(anchor)} *$"
+
+    def replace(match: re.Match[str]) -> str:
+        indent = match.group(1)
+        return f"{indent}- {item}\\n{indent}- {anchor}"
+
+    exec_tail, count = re.subn(pattern, replace, exec_tail, count=1)
+    if count != 1:
+        raise SystemExit(f"Could not find exec-phase sequence item: {anchor}")
+    text = before_exec + exec_tail
+
+
+# Run before the partition job: once Calamares applies partition changes,
+# it is too late to protect a mistakenly selected Debian EFI/root partition.
+insert_before_exec_item("partition", "nova-efi-guard")
+
 # The check runs after Calamares has mounted the selected partitions, but
 # before unpackfs/bootloader jobs can write NOVA's files.
 insert_after_once("mount", "shellprocess@nova-efi-check")
