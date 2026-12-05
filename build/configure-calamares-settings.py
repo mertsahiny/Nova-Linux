@@ -47,8 +47,8 @@ def insert_before_once(anchor: str, item: str) -> None:
     global text
     if item in text:
         return
-    pattern = rf"(?m)^(\\s*-\\s*{re.escape(anchor)}\\s*)$"
-    text, count = re.subn(pattern, rf"- {item}\\n\\1", text, count=1)
+    pattern = rf"(?m)^(\s*-\s*{re.escape(anchor)}\s*)$"
+    text, count = re.subn(pattern, rf"- {item}\n\1", text, count=1)
     if count != 1:
         raise SystemExit(f"Could not find Calamares sequence item: {anchor}")
 
