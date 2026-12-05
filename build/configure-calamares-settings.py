@@ -43,6 +43,15 @@ else:
     if block:
         text = re.sub(r"(?m)^sequence\s*:", "\n".join(block) + "\n\nsequence:", text, count=1)
 
+def insert_before_once(anchor: str, item: str) -> None:
+    global text
+    if item in text:
+        return
+    pattern = rf"(?m)^(\\s*-\\s*{re.escape(anchor)}\\s*)$"
+    text, count = re.subn(pattern, rf"- {item}\\n\\1", text, count=1)
+    if count != 1:
+        raise SystemExit(f"Could not find Calamares sequence item: {anchor}")
+
 def insert_after_once(anchor: str, item: str) -> None:
     global text
     if item in text:
@@ -58,7 +67,7 @@ insert_after_once("mount", "shellprocess@nova-efi-check")
 
 # Generate the target GRUB configuration before installing GRUB.
 if not re.search(r"(?m)^\s*-\s*grubcfg\s*$", text):
-    insert_after_once("initramfs", "grubcfg")
+    insert_before_once("bootloader", "grubcfg")
 
 insert_after_once("bootloader", "shellprocess@nova-efi-rename")
 insert_after_once("shellprocess@nova-efi-rename", "shellprocess@nova-live-cleanup")
