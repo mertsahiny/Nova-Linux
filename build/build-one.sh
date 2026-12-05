@@ -84,6 +84,8 @@ install -D -m 0755 "$PWD/build/configure-calamares-settings.py" "$ROOTFS/usr/loc
 for installer_script in check-efi-isolation.sh rename-efi-entry.sh finalize-install.sh; do
     install -D -m 0755 "$PWD/build/scripts/$installer_script" "$ROOTFS/usr/local/lib/nova/$installer_script"
 done
+install -D -m 0644 "$PWD/build/calamares/modules/nova-efi-guard/module.desc" "$ROOTFS/usr/lib/calamares/modules/nova-efi-guard/module.desc"
+install -D -m 0644 "$PWD/build/calamares/modules/nova-efi-guard/main.py" "$ROOTFS/usr/lib/calamares/modules/nova-efi-guard/main.py"
 
 if [[ -f "$PWD/Nova Wallpaper.png" ]]; then
     install -D -m 0644 "$PWD/Nova Wallpaper.png" "$ROOTFS/usr/share/nova/calamares/nova-welcome.png"
