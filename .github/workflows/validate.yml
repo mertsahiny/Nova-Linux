@@ -78,10 +78,10 @@ jobs:
           test -s build/calamares/branding.desc
           test -s build/calamares/stylesheet.qss
 
-      - name: Validate all seven desktop targets
+      - name: Validate all eight desktop targets
         run: |
           set -euo pipefail
-          for desktop in kde gnome xfce cinnamon lxqt lxde mate; do
+          for desktop in kde gnome xfce cinnamon lxqt lxde mate hyprland; do
             grep -Fq "$desktop" build/build-one.sh
             grep -Fq "$desktop" .github/workflows/build-openrc.yml
             grep -Fq "$desktop" .github/workflows/build-systemd.yml
@@ -105,6 +105,14 @@ jobs:
           grep -Fq 'pcmanfm-qt' build/build-one.sh
           grep -Fq 'wallpaper_mode=stretch' build/build-one.sh
           grep -Fq 'WallpaperMode=stretch' build/build-one.sh
+          grep -Fq 'trixie-backports' build/build-one.sh
+          grep -Fq 'xdg-desktop-portal-hyprland' build/build-one.sh
+          grep -Fq 'hyprpolkitagent' build/build-one.sh
+          grep -Fq 'hyprland.desktop' build/build-one.sh
+          test -s build/hyprland/hyprland.conf
+          test -s build/hyprland/hyprpaper.conf
+          test -s build/hyprland/waybar.jsonc
+          test -s build/hyprland/waybar.css
           grep -Fq 'bluetooth' build/configure-installer-openrc.sh
 
       - name: Validate init-specific installer configuration
