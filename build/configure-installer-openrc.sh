@@ -60,6 +60,8 @@ services:
     mandatory: true
   - name: network-manager
     mandatory: true
+  - name: bluetooth
+    mandatory: true
   - name: $DISPLAY_MANAGER_SERVICE
     mandatory: true
 disable: []

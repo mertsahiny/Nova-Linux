@@ -6,162 +6,86 @@ on:
     branches: [ main ]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  validate-nova:
+  validate:
+    name: Static build and configuration checks
     runs-on: ubuntu-22.04
-    timeout-minutes: 60
-
+    timeout-minutes: 20
     steps:
-      - name: Start validation
-        run: echo "Validating NOVA Linux build..."
-
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
 
-      - name: Validate shell scripts and Calamares branding
+      - name: Validate every shell script
+        shell: bash
         run: |
-          bash -n build/build-all.sh
-          bash -n build/build-one.sh
-          bash -n build/build-openrc.sh
-          bash -n build/build-systemd.sh
-          bash -n build/configure-installer-openrc.sh
-          bash -n build/configure-installer-systemd.sh
+          set -euo pipefail
+          while IFS= read -r -d '' script; do
+            echo "Checking $script"
+            bash -n "$script"
+          done < <(find build scripts -type f -name '*.sh' -print0)
+
+      - name: Validate required build inputs
+        run: |
+          set -euo pipefail
+          test -s VERSION
+          grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' VERSION
+          test -s "Nova Wallpaper.png"
+          test -s build/build-one.sh
+          test -s build/configure-installer-openrc.sh
+          test -s build/configure-installer-systemd.sh
           test -s build/calamares/branding.desc
           test -s build/calamares/stylesheet.qss
-          grep -q 'componentName: nova' build/calamares/branding.desc
-          grep -q 'configure-installer-' build/build-one.sh
-          grep -q 'google-chrome-stable' build/build-one.sh
-          grep -q 'firefox-esr' build/build-one.sh
-          grep -q 'ColorScheme=BreezeDark' build/build-one.sh
-          grep -q 'mate]' .github/workflows/build-openrc.yml
-          grep -q 'mate]' .github/workflows/build-systemd.yml
 
-      - name: Validate project structure
+      - name: Validate all seven desktop targets
         run: |
-          echo "Checking project structure..."
-          ls -la
-          if [ -f "VERSION" ]; then
-            echo " [OK] VERSION file exists"
-            cat VERSION
-          else
-            echo " [WARN] VERSION file not found"
-          fi
-          if [ -f "README.md" ]; then
-            echo " [OK] README.md exists"
-          else
-            echo " [WARN] README.md not found"
-          fi
-          if [ -f "TODO.md" ]; then
-            echo " [OK] TODO.md exists"
-          else
-            echo " [WARN] TODO.md not found"
-          fi
-
-      - name: Validate bootstrap script
-        run: |
-          if [ -f "build/bootstrap.sh" ]; then
-            echo " [OK] bootstrap.sh exists"
-            chmod +x build/bootstrap.sh
-          else
-            echo " [ERROR] bootstrap.sh not found"
-            exit 1
-          fi
-
-      - name: Validate build scripts
-        run: |
-          scripts=("build/configure-system.sh" "build/configure-kernel.sh" "build/configure-bootloader.sh" "build/configure-desktop.sh" "build/configure-installer.sh" "build/assemble-iso.sh" "scripts/generate-checksums.sh")
-          for script in "${scripts[@]}"; do
-            if [ -f "$script" ]; then
-              echo " [OK] $script exists"
-              chmod +x "$script"
-            else
-              echo " [WARN] $script not found"
-            fi
+          set -euo pipefail
+          for desktop in kde gnome xfce cinnamon lxqt lxde mate; do
+            grep -Fq "$desktop" build/build-one.sh
+            grep -Fq "$desktop" .github/workflows/build-openrc.yml
+            grep -Fq "$desktop" .github/workflows/build-systemd.yml
           done
 
-      - name: Validate configuration directories
+      - name: Validate networking, Bluetooth and desktop defaults
         run: |
-          dirs=("config/apt" "config/kernel" "config/boot" "config/plasma" "config/sddm" "config/calamares" "packages" "branding" "branding/vibes" "branding/logo" "branding/icons" "branding/themes" "branding/sddm" "branding/grub")
-          for dir in "${dirs[@]}"; do
-            if [ -d "$dir" ]; then
-              echo " [OK] $dir directory exists"
-            else
-              echo " [WARN] $dir directory not found"
-            fi
-          done
+          set -euo pipefail
+          grep -Fq 'network-manager-gnome' build/build-one.sh
+          grep -Fq 'wpasupplicant' build/build-one.sh
+          grep -Fq 'firmware-iwlwifi' build/build-one.sh
+          grep -Fq 'firmware-realtek' build/build-one.sh
+          grep -Fq 'rc-update add network-manager default' build/build-one.sh
+          grep -Fq 'rc-update add bluetooth default' build/build-one.sh
+          grep -Fq 'bluetooth.service' build/build-one.sh
+          grep -Fq 'dbus-x11' build/build-one.sh
+          grep -Fq 'AutomaticLogin=nova' build/build-one.sh
+          grep -Fq 'tr_TR.UTF-8 UTF-8' build/build-one.sh
+          grep -Fq 'nova-root-(openrc|systemd)' build/build-one.sh
+          grep -Fq 'nm-applet' build/build-one.sh
+          grep -Fq 'pcmanfm-qt' build/build-one.sh
+          grep -Fq 'wallpaper_mode=stretch' build/build-one.sh
+          grep -Fq 'WallpaperMode=stretch' build/build-one.sh
+          grep -Fq 'bluetooth' build/configure-installer-openrc.sh
 
-      - name: Validate package lists
+      - name: Validate init-specific installer configuration
         run: |
-          packages=("packages/base.txt" "packages/desktop.txt" "packages/utilities.txt" "packages/firmware.txt")
-          for pkg in "${packages[@]}"; do
-            if [ -f "$pkg" ]; then
-              echo " [OK] $pkg exists"
-              line_count=$(wc -l < "$pkg")
-              echo "  Lines: $line_count"
-            else
-              echo " [WARN] $pkg not found"
-            fi
-          done
+          set -euo pipefail
+          grep -Fq 'services-openrc' build/configure-installer-openrc.sh
+          grep -Fq 'services-systemd' build/configure-installer-systemd.sh
+          grep -Fq 'sysvinit-core' build/build-one.sh
+          grep -Fq 'systemd-sysv' build/build-one.sh
 
-      - name: Validate branding assets
+      - name: Validate workflow separation
         run: |
-          assets=("branding/logo/noa-logo.svg" "branding/icons/noa-icon.svg" "branding/vibes.desktop" "NOVA_vibes.desktop")
-          for asset in "${assets[@]}"; do
-            if [ -f "$asset" ]; then
-              echo " [OK] $asset exists"
-            else
-              echo " [WARN] $asset not found"
-            fi
-          done
+          set -euo pipefail
+          test -s .github/workflows/build-openrc.yml
+          test -s .github/workflows/build-systemd.yml
+          test ! -e .github/workflows/build.yml
+          grep -Fq 'NOVA_INIT=openrc' .github/workflows/build-openrc.yml
+          grep -Fq 'NOVA_INIT=systemd' .github/workflows/build-systemd.yml
 
-      - name: Validate GitHub Actions workflows
-        run: |
-          workflows=(".github/workflows/build-openrc.yml" ".github/workflows/build-systemd.yml" ".github/workflows/validate.yml")
-          for workflow in "${workflows[@]}"; do
-            if [ -f "$workflow" ]; then
-              echo " [OK] $workflow exists"
-            else
-              echo " [WARN] $workflow not found"
-            fi
-          done
-
-      - name: Validate test scripts
-        run: |
-          tests=("tests/test-bootstrap.sh" "tests/test-packages.sh" "tests/test-iso.sh")
-          for test in "${tests[@]}"; do
-            if [ -f "$test" ]; then
-              echo " [OK] $test exists"
-              chmod +x "$test"
-            else
-              echo " [WARN] $test not found"
-            fi
-          done
-
-      - name: Validate documentation
-        run: |
-          docs=("docs/architecture.md" "docs/build-guide.md" "docs/installation.md" "docs/troubleshooting.md")
-          for doc in "${docs[@]}"; do
-            if [ -f "$doc" ]; then
-              echo " [OK] $doc exists"
-            else
-              echo " [WARN] $doc not found"
-            fi
-          done
-
-      - name: Check essential files
-        run: |
-          echo "Checking essential project files..."
-          essential_files=("README.md" "VERSION" "LICENSE" "TODO.md" "build/bootstrap.sh")
-          for file in "${essential_files[@]}"; do
-            if [ -f "$file" ]; then
-              echo " [OK] $file"
-            else
-              echo " [ERROR] $file missing - critical project file"
-            fi
-          done
-
-      - name: Final validation summary
-        run: |
-          echo ""
-          echo "=== NOVA LINUX VALIDATION COMPLETE ==="
-          echo "All project structures and configurations validated."
+      - name: Check whitespace errors
+        run: git diff --check
