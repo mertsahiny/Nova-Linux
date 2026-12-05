@@ -136,6 +136,16 @@ def run():
                 f"{esp_device} is not a GPT EFI System Partition. Choose a FAT32 EFI System Partition.",
             )
 
+        try:
+            esp_filesystem = partition_tag(esp_device, "TYPE")
+        except subprocess.CalledProcessError:
+            esp_filesystem = ""
+        if esp_filesystem and esp_filesystem not in ("vfat", "fat"):
+            return (
+                "Invalid EFI filesystem",
+                f"{esp_device} uses {esp_filesystem}, but NOVA's EFI System Partition must be FAT32.",
+            )
+
         selected_esp_guid = partition_tag(esp_device, "PARTUUID")
         protected_guids = efi_entry_partition_guids()
         if selected_esp_guid in protected_guids:
