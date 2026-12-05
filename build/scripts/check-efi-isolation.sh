@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+target_root="${1:?target root mount path is required}"
+esp_mount="${target_root%/}/boot/efi"
+
+if [[ ! -d /sys/firmware/efi/efivars ]]; then
+    echo "NOVA safe installation requires booting the installer in UEFI mode." >&2
+    echo "Restart and choose the UEFI entry for the NOVA USB." >&2
+    exit 1
+fi
+
+if ! command -v efibootmgr >/dev/null 2>&1; then
+    echo "efibootmgr is missing from the live environment." >&2
+    exit 1
+fi
+
+esp_source="$(findmnt --noheadings --raw --output SOURCE --mountpoint "$esp_mount" 2>/dev/null || true)"
+if [[ -z "$esp_source" ]]; then
+    echo "No dedicated EFI System Partition is mounted at /boot/efi." >&2
+    echo "In manual partitioning, create or select a separate FAT32 EFI System Partition for NOVA and mount it at /boot/efi." >&2
+    exit 1
+fi
+
+esp_source="${esp_source%%[*}"
+selected_guid="$(blkid --probe --match-tag PARTUUID --output value "$esp_source" 2>/dev/null || true)"
+if [[ -z "$selected_guid" ]]; then
+    echo "Could not identify the selected NOVA EFI partition." >&2
+    exit 1
+fi
+selected_guid="${selected_guid,,}"
+
+entries="$(efibootmgr -v)"
+boot_current="$(efibootmgr | awk -F': ' '/^BootCurrent:/ {print tolower($2); exit}')"
+
+while IFS= read -r line; do
+    [[ "$line" =~ ^Boot([[:xdigit:]]{4})\*? ]] || continue
+    entry_id="${BASH_REMATCH[1],,}"
+    lower_line="${line,,}"
+
+    # Protect the currently running OS boot entry and common existing OS
+    # entries. Their EFI files must never be overwritten by NOVA.
+    if [[ "$entry_id" != "$boot_current" ]] &&
+       [[ ! "$lower_line" =~ (debian|ubuntu|windows.boot.manager|fedora|opensuse|arch) ]]; then
+        continue
+    fi
+
+    if [[ "$line" =~ HD\([0-9]+,GPT,([[:xdigit:]-]+), ]]; then
+        existing_guid="${BASH_REMATCH[1],,}"
+        if [[ "$existing_guid" == "$selected_guid" ]]; then
+            echo "Refusing to install NOVA into an EFI partition already used by an existing OS." >&2
+            echo "Selected partition: $esp_source (PARTUUID $selected_guid)" >&2
+            echo "Protected firmware entry: $line" >&2
+            echo "Create/use a separate EFI System Partition for NOVA; do not format Debian's existing EFI partition." >&2
+            exit 1
+        fi
+    fi
+done <<< "$entries"
+
+echo "NOVA EFI isolation check passed: selected ESP is separate from detected existing OS boot entries."
