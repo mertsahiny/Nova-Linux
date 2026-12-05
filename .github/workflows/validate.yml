@@ -3,7 +3,7 @@ name: NOVA Linux Validation
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: ["**"]
   pull_request:
 
 permissions:
@@ -20,6 +20,11 @@ jobs:
         with:
           ref: ${{ github.head_ref || github.ref }}
 
+      - name: Install validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-yaml yamllint
+
       - name: Validate every shell script
         shell: bash
         run: |
@@ -28,6 +33,31 @@ jobs:
             echo "Checking $script"
             bash -n "$script"
           done < <(find build scripts -type f -name '*.sh' -print0)
+
+      - name: Validate Python installer modules
+        run: |
+          python3 -m py_compile build/configure-calamares-settings.py
+          python3 -m py_compile build/calamares/modules/nova-efi-guard/main.py
+          python3 tests/test-calamares-settings.py
+
+      - name: Validate installer isolation and boot identity
+        run: |
+          test -s build/calamares/bootloader.conf
+          test -s build/calamares/partition.conf
+          test -s build/calamares/modules/nova-efi-guard/module.desc
+          test -s build/calamares/modules/nova-efi-guard/main.py
+          grep -Fq 'efiBootloaderId: "debian"' build/calamares/bootloader.conf
+          grep -Fq 'installEFIFallback: false' build/calamares/bootloader.conf
+          grep -Fq 'bootloaderEntryName: "NOVA Linux"' build/calamares/branding.desc
+          grep -Fq 'insert_before_exec_item("partition", "nova-efi-guard")' build/configure-calamares-settings.py
+          grep -Fq 'insert_before_exec_item("users", "shellprocess@nova-live-cleanup")' build/configure-calamares-settings.py
+          grep -Fq 'GRUB_DISABLE_OS_PROBER=false' build/build-one.sh
+          grep -Fq 'ID=nova' build/build-one.sh
+          grep -Fq 'ID_LIKE=debian' build/build-one.sh
+
+      - name: Lint workflow YAML
+        run: |
+          yamllint -d "{extends: relaxed, rules: {line-length: disable, document-start: disable}}" .github/workflows/*.yml
 
       - name: Validate required build inputs
         run: |
