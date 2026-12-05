@@ -1,0 +1,72 @@
+name: NOVA Linux Hyprland editions
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/build-hyprland.yml'
+      - 'build/**'
+      - 'VERSION'
+      - 'Nova Wallpaper.png'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.init }} / hyprland
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        init: [openrc, systemd]
+    steps:
+      - name: Checkout NOVA
+        uses: actions/checkout@v4
+
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          df -h /
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y debootstrap squashfs-tools xorriso \
+            grub-pc-bin grub-efi-amd64-bin grub-common mtools qemu-system-x86
+
+      - name: Confirm Hyprland build target exists
+        run: |
+          grep -Fq '    hyprland)' build/build-one.sh
+          grep -Fq 'hyprland' build/build-one.sh
+          bash -n build/build-one.sh
+
+      - name: Build NOVA Hyprland ISO
+        run: |
+          sudo mkdir -p out
+          sudo env NOVA_VERSION="$(cat VERSION)" \
+            NOVA_INIT="${{ matrix.init }}" \
+            NOVA_DESKTOP=hyprland \
+            bash build/build-one.sh
+
+      - name: Validate ISO and checksum
+        run: |
+          ISO="out/NOVA-Linux-$(cat VERSION)-${{ matrix.init }}-hyprland-amd64.iso"
+          test -s "$ISO"
+          test -s "$ISO.sha256"
+          xorriso -indev "$ISO" -ls /live > "$RUNNER_TEMP/live-files.txt"
+          grep -q filesystem.squashfs "$RUNNER_TEMP/live-files.txt"
+          xorriso -indev "$ISO" -report_el_torito plain
+          sha256sum -c "$ISO.sha256"
+
+      - name: Upload Hyprland ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-hyprland-${{ matrix.init }}-${{ github.sha }}
+          path: |
+            out/NOVA-Linux-*-hyprland-amd64.iso
+            out/NOVA-Linux-*-hyprland-amd64.iso.sha256
+          if-no-files-found: error
+          retention-days: 14
