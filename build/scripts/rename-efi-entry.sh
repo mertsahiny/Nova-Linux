@@ -33,7 +33,7 @@ while IFS= read -r line; do
     lower_line="${line,,}"
 
     if [[ "$lower_line" =~ (debian|\\efi\\debian\\grubx64.efi|\\efi\\debian\\shimx64.efi) ]] &&
-       [[ "$line" =~ HD\([0-9]+,GPT,([[:xdigit:]-]+), ]]; then
+       [[ "$line" =~ HD\([0-9]+,GPT,([[:xdigit:]-]+),]]; then
         entry_guid="${BASH_REMATCH[1],,}"
         if [[ "$entry_guid" == "$selected_guid" ]]; then
             efibootmgr --bootnum "$entry_id" --label "NOVA"
