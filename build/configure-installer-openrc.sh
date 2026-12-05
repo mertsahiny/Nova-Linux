@@ -23,6 +23,36 @@ for module_config in mount.conf unpackfs.conf users.conf bootloader.conf; do
     fi
 done
 
+# Replace Debian's generic partition and bootloader defaults with NOVA's
+# non-destructive partition defaults and isolated UEFI bootloader setup.
+for nova_config in partition.conf bootloader.conf nova-efi-check.conf nova-efi-rename.conf nova-live-cleanup.conf; do
+    if [[ ! -s "$BRANDING_SOURCE/$nova_config" ]]; then
+        echo "ERROR: NOVA Calamares configuration is missing: $nova_config" >&2
+        exit 1
+    fi
+    install -m 0644 "$BRANDING_SOURCE/$nova_config" "/etc/calamares/modules/$nova_config"
+done
+
+if [[ ! -x /usr/local/lib/nova/configure-calamares-settings.py ]]; then
+    echo "ERROR: NOVA Calamares settings configurator is missing." >&2
+    exit 1
+fi
+python3 /usr/local/lib/nova/configure-calamares-settings.py "$SETTINGS"
+
+SHELLPROCESS_MODULE="$(find /usr/lib -path '*/calamares/modules/shellprocess/module.desc' -print -quit)"
+if [[ -z "$SHELLPROCESS_MODULE" ]]; then
+    echo "ERROR: Calamares shellprocess module is missing; NOVA install safety checks cannot run." >&2
+    exit 1
+fi
+
+NOVA_GUARD_MODULE="/usr/lib/calamares/modules/nova-efi-guard/module.desc"
+if [[ ! -s "$NOVA_GUARD_MODULE" || ! -s "/usr/lib/calamares/modules/nova-efi-guard/main.py" ]]; then
+    echo "ERROR: NOVA's pre-partition disk isolation module is missing." >&2
+    exit 1
+fi
+command -v efibootmgr >/dev/null 2>&1
+command -v os-prober >/dev/null 2>&1
+
 SERVICES_MODULE="$(find /usr/lib -path '*/calamares/modules/services-openrc/module.desc' -print -quit)"
 if [[ -z "$SERVICES_MODULE" ]]; then
     echo "ERROR: Calamares was built without its OpenRC services module." >&2
@@ -59,6 +89,8 @@ services:
   - name: elogind
     mandatory: true
   - name: network-manager
+    mandatory: true
+  - name: bluetooth
     mandatory: true
   - name: $DISPLAY_MANAGER_SERVICE
     mandatory: true

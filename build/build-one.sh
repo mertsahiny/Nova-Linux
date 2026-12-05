@@ -15,6 +15,18 @@ if [[ "$EUID" -ne 0 ]]; then
     exit 1
 fi
 
+# This builder deletes and recreates its temporary work directories. Refuse
+# unsafe overrides so a typo or accidental ROOTFS=/ cannot erase host data.
+if [[ ! "$ROOTFS" =~ ^/nova-root-(openrc|systemd)-(kde|gnome|xfce|cinnamon|lxqt|lxde|mate|hyprland)$ ||
+      ! "$ISO_ROOT" =~ ^/nova-iso-(openrc|systemd)-(kde|gnome|xfce|cinnamon|lxqt|lxde|mate|hyprland)$ ]]; then
+    echo "ERROR: Refusing unsafe work paths; use the builder's standard /nova-root-* and /nova-iso-* paths." >&2
+    exit 1
+fi
+if [[ "$ROOTFS" == "$ISO_ROOT" || "$ROOTFS" == "$ISO_ROOT"/* || "$ISO_ROOT" == "$ROOTFS"/* ]]; then
+    echo "ERROR: ROOTFS and ISO_ROOT must be separate directories." >&2
+    exit 1
+fi
+
 for cmd in debootstrap chroot mksquashfs grub-mkrescue xorriso; do
     command -v "$cmd" >/dev/null 2>&1 || {
         echo "ERROR: Missing host dependency: $cmd" >&2
@@ -53,12 +65,31 @@ cat > "$ROOTFS/etc/apt/sources.list" <<'EOF'
 deb https://deb.debian.org/debian trixie main contrib non-free non-free-firmware
 deb https://deb.debian.org/debian trixie-updates main contrib non-free non-free-firmware
 deb https://security.debian.org/debian-security trixie-security main contrib non-free non-free-firmware
+deb https://deb.debian.org/debian trixie-backports main contrib non-free non-free-firmware
 EOF
 
 echo "==> Staging NOVA Calamares branding"
 install -D -m 0755 "$PWD/build/configure-installer-${INIT}.sh" "$ROOTFS/tmp/nova-configure-installer.sh"
 install -D -m 0644 "$PWD/build/calamares/branding.desc" "$ROOTFS/usr/share/nova/calamares/branding.desc"
+sed -i \
+    -e "s/^  version:.*/  version: \"$VERSION\"/" \
+    -e "s/^  shortVersion:.*/  shortVersion: \"$VERSION\"/" \
+    -e "s/^  versionedName:.*/  versionedName: \"NOVA Linux $VERSION\"/" \
+    -e "s/^  shortVersionedName:.*/  shortVersionedName: \"NOVA $VERSION\"/" \
+    "$ROOTFS/usr/share/nova/calamares/branding.desc"
 install -D -m 0644 "$PWD/build/calamares/stylesheet.qss" "$ROOTFS/usr/share/nova/calamares/stylesheet.qss"
+for installer_config in partition.conf bootloader.conf nova-efi-check.conf nova-efi-rename.conf nova-live-cleanup.conf; do
+    install -D -m 0644 "$PWD/build/calamares/$installer_config" "$ROOTFS/usr/share/nova/calamares/$installer_config"
+done
+install -D -m 0755 "$PWD/build/configure-calamares-settings.py" "$ROOTFS/usr/local/lib/nova/configure-calamares-settings.py"
+for installer_script in check-efi-isolation.sh rename-efi-entry.sh prepare-install-user.sh; do
+    install -D -m 0755 "$PWD/build/scripts/$installer_script" "$ROOTFS/usr/local/lib/nova/$installer_script"
+done
+install -D -m 0644 "$PWD/build/calamares/modules/nova-efi-guard/module.desc" "$ROOTFS/usr/lib/calamares/modules/nova-efi-guard/module.desc"
+install -D -m 0644 "$PWD/build/calamares/modules/nova-efi-guard/main.py" "$ROOTFS/usr/lib/calamares/modules/nova-efi-guard/main.py"
+for hyprland_config in hyprland.conf hyprpaper.conf waybar.jsonc waybar.css; do
+    install -D -m 0644 "$PWD/build/hyprland/$hyprland_config" "$ROOTFS/usr/share/nova/hyprland/$hyprland_config"
+done
 
 if [[ -f "$PWD/Nova Wallpaper.png" ]]; then
     install -D -m 0644 "$PWD/Nova Wallpaper.png" "$ROOTFS/usr/share/nova/calamares/nova-welcome.png"
@@ -87,7 +118,7 @@ chmod +x "$ROOTFS/usr/sbin/policy-rc.d"
 
 echo "==> Entering Debian chroot"
 
-chroot "$ROOTFS" env NOVA_INIT="$INIT" NOVA_DESKTOP="$DESKTOP" /bin/bash -e <<'CHROOT'
+chroot "$ROOTFS" env NOVA_INIT="$INIT" NOVA_DESKTOP="$DESKTOP" NOVA_VERSION="$VERSION" /bin/bash -e <<'CHROOT'
 export DEBIAN_FRONTEND=noninteractive
 
 echo "==> Updating package lists"
@@ -145,7 +176,9 @@ case "$NOVA_DESKTOP" in
     kde)
         DISPLAY_MANAGER="sddm"
         DISPLAY_MANAGER_SERVICE="sddm"
-        DESKTOP_PACKAGES=(kde-plasma-desktop dolphin konsole kate systemsettings ark gwenview kcalc discover breeze polkit-kde-agent-1)
+        DESKTOP_PACKAGES=(kde-plasma-desktop plasma-nm dolphin konsole kate systemsettings ark gwenview kcalc discover breeze)
+        NETWORK_APPLET_PACKAGES=()
+        POLKIT_AGENT_PACKAGES=(polkit-kde-agent-1)
         SESSION_FILE="plasma.desktop"
         ;;
     gnome)
@@ -153,36 +186,56 @@ case "$NOVA_DESKTOP" in
         DISPLAY_MANAGER="gdm3"
         DISPLAY_MANAGER_SERVICE="gdm3"
         DESKTOP_PACKAGES=(gnome-core gnome-shell gnome-session)
+        NETWORK_APPLET_PACKAGES=()
+        POLKIT_AGENT_PACKAGES=()
         SESSION_FILE="gnome.desktop"
         ;;
     xfce)
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
         DESKTOP_PACKAGES=(xfce4 xfce4-goodies thunar xfce4-terminal lightdm-gtk-greeter)
+        NETWORK_APPLET_PACKAGES=(network-manager-gnome)
+        POLKIT_AGENT_PACKAGES=(lxpolkit)
         SESSION_FILE="xfce.desktop"
         ;;
     cinnamon)
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
         DESKTOP_PACKAGES=(cinnamon-desktop-environment lightdm-gtk-greeter)
+        NETWORK_APPLET_PACKAGES=(network-manager-gnome)
+        POLKIT_AGENT_PACKAGES=(lxpolkit)
         SESSION_FILE="cinnamon.desktop"
         ;;
     lxqt)
         DISPLAY_MANAGER="sddm"
         DISPLAY_MANAGER_SERVICE="sddm"
-        DESKTOP_PACKAGES=(lxqt)
+        DESKTOP_PACKAGES=(lxqt pcmanfm-qt)
+        NETWORK_APPLET_PACKAGES=(network-manager-gnome)
+        POLKIT_AGENT_PACKAGES=(lxqt-policykit)
         SESSION_FILE="lxqt.desktop"
         ;;
     lxde)
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
-        DESKTOP_PACKAGES=(lxde lightdm-gtk-greeter)
+        DESKTOP_PACKAGES=(lxde pcmanfm lightdm-gtk-greeter)
+        NETWORK_APPLET_PACKAGES=(network-manager-gnome)
+        POLKIT_AGENT_PACKAGES=(lxpolkit)
         SESSION_FILE="LXDE.desktop"
+        ;;
+    hyprland)
+        DISPLAY_MANAGER="sddm"
+        DISPLAY_MANAGER_SERVICE="sddm"
+        DESKTOP_PACKAGES=(hyprland xwayland waybar wofi foot mako-notifier pavucontrol fonts-font-awesome hyprpaper hyprpolkitagent hyprlock xdg-desktop-portal-hyprland xdg-desktop-portal-gtk)
+        NETWORK_APPLET_PACKAGES=(network-manager-gnome)
+        POLKIT_AGENT_PACKAGES=()
+        SESSION_FILE="hyprland.desktop"
         ;;
     mate)
         DISPLAY_MANAGER="lightdm"
         DISPLAY_MANAGER_SERVICE="lightdm"
         DESKTOP_PACKAGES=(mate-desktop-environment-core mate-desktop-environment-extras caja mate-terminal lightdm-gtk-greeter)
+        NETWORK_APPLET_PACKAGES=(network-manager-gnome)
+        POLKIT_AGENT_PACKAGES=(mate-polkit)
         SESSION_FILE="mate.desktop"
         ;;
     *)
@@ -193,8 +246,15 @@ esac
 
 echo "==> Installing desktop and live system"
 
+if [[ "$NOVA_DESKTOP" == "hyprland" ]]; then
+    echo "==> Installing Hyprland from Debian Trixie Backports"
+    apt-get install -y --no-install-recommends -t trixie-backports \
+        hyprland hyprpaper hyprpolkitagent hyprlock xdg-desktop-portal-hyprland
+fi
+
 apt-get install -y --no-install-recommends \
     dbus \
+    dbus-x11 \
     sudo \
     locales \
     ca-certificates \
@@ -211,17 +271,21 @@ apt-get install -y --no-install-recommends \
     xserver-xorg \
     "$DISPLAY_MANAGER" \
     "${DESKTOP_PACKAGES[@]}" \
+    "${NETWORK_APPLET_PACKAGES[@]}" \
+    "${POLKIT_AGENT_PACKAGES[@]}" \
     pipewire \
     pipewire-audio \
     pipewire-pulse \
     wireplumber \
     bluez \
-    polkit-kde-agent-1 \
     firefox-esr \
     google-chrome-stable \
     fastfetch \
     calamares \
     calamares-settings-debian \
+    efibootmgr \
+    grub-efi-amd64 \
+    os-prober \
     squashfs-tools
 
 echo "==> Applying NOVA Calamares configuration"
@@ -277,37 +341,55 @@ protontricks --help >/dev/null
 echo "==> Configuring locale"
 
 sed -i 's/^# *en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
+if grep -q '^# *tr_TR.UTF-8 UTF-8' /etc/locale.gen; then
+    sed -i 's/^# *tr_TR.UTF-8 UTF-8/tr_TR.UTF-8 UTF-8/' /etc/locale.gen
+elif ! grep -q '^tr_TR.UTF-8 UTF-8$' /etc/locale.gen; then
+    printf '%s\n' 'tr_TR.UTF-8 UTF-8' >> /etc/locale.gen
+fi
 locale-gen
 update-locale LANG=en_US.UTF-8
 
 echo "==> Configuring hostname"
 echo "nova" > /etc/hostname
 
-echo "==> Creating live user"
+echo "==> Creating temporary live-only user"
 
-if ! id nova >/dev/null 2>&1; then
-    useradd -m -s /bin/bash -G sudo,audio,video,plugdev nova
+if ! id nova-live >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -G sudo,audio,video,plugdev nova-live
 fi
 
-# The live desktop must be able to start an automatic graphical session.
-# An empty password is intentional for this temporary live-only account;
-# the installed user's password is configured separately by Calamares.
-passwd -d nova
+# Keep the live account separate from the account created by Calamares.
+# The installer removes this temporary account before completing installation.
+passwd -d nova-live
 
 mkdir -p /etc/sudoers.d
-printf 'nova ALL=(ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/90-nova-live
+printf 'nova-live ALL=(ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/90-nova-live
 chmod 0440 /etc/sudoers.d/90-nova-live
 
 echo "==> Configuring NOVA identity"
 
-cat > /etc/os-release <<'EOF'
-PRETTY_NAME="NOVA Linux 0.1.0 (Supernova)"
+cat > /usr/lib/os-release <<EOF
+PRETTY_NAME="NOVA Linux ${NOVA_VERSION} (Supernova)"
 NAME="NOVA Linux"
-VERSION_ID="0.1.0"
-VERSION="0.1.0 (Supernova)"
+VERSION_ID="${NOVA_VERSION}"
+VERSION="${NOVA_VERSION} (Supernova)"
 ID=nova
 ID_LIKE=debian
 VERSION_CODENAME=trixie
+HOME_URL="https://github.com/mertsahiny/Nova-Linux"
+SUPPORT_URL="https://github.com/mertsahiny/Nova-Linux/issues"
+BUG_REPORT_URL="https://github.com/mertsahiny/Nova-Linux/issues"
+EOF
+ln -sfn ../usr/lib/os-release /etc/os-release
+cat > /etc/issue <<'EOF'
+NOVA Linux \n \l
+EOF
+printf 'NOVA Linux\n' > /etc/issue.net
+
+install -d -m 0755 /etc/default/grub.d
+cat > /etc/default/grub.d/50-nova.cfg <<'EOF'
+GRUB_DISTRIBUTOR="NOVA Linux"
+GRUB_DISABLE_OS_PROBER=false
 EOF
 
 echo "==> Configuring the selected display manager"
@@ -316,7 +398,7 @@ if [[ "$DISPLAY_MANAGER" == "sddm" ]]; then
     mkdir -p /etc/sddm.conf.d
     cat > /etc/sddm.conf.d/nova.conf <<EOF
 [Autologin]
-User=nova
+User=nova-live
 Session=$SESSION_FILE
 Relogin=false
 
@@ -327,7 +409,7 @@ elif [[ "$DISPLAY_MANAGER" == "lightdm" ]]; then
     install -d -m 0755 /etc/lightdm/lightdm.conf.d
     cat > /etc/lightdm/lightdm.conf.d/50-nova.conf <<EOF
 [Seat:*]
-autologin-user=nova
+autologin-user=nova-live
 autologin-user-timeout=0
 autologin-session=${SESSION_FILE%.desktop}
 user-session=${SESSION_FILE%.desktop}
@@ -344,11 +426,52 @@ theme-name=Adwaita-dark
 icon-theme-name=Adwaita
 xft-antialias=true
 EOF
+elif [[ "$DISPLAY_MANAGER" == "gdm3" ]]; then
+    # GDM does not use LightDM/SDDM autologin settings.
+    if [[ ! -s /etc/gdm3/daemon.conf ]]; then
+        install -d -m 0755 /etc/gdm3
+        printf '[daemon]\n' > /etc/gdm3/daemon.conf
+    fi
+    if grep -q '^\[daemon\]' /etc/gdm3/daemon.conf; then
+        sed -i '/^AutomaticLoginEnable=/d; /^AutomaticLogin=/d' /etc/gdm3/daemon.conf
+        sed -i '/^\[daemon\]/a\
+AutomaticLoginEnable=True\
+AutomaticLogin=nova-live' /etc/gdm3/daemon.conf
+    else
+        cat >> /etc/gdm3/daemon.conf <<'EOF'
+[daemon]
+AutomaticLoginEnable=True
+AutomaticLogin=nova-live
+EOF
+    fi
+fi
+
+if [[ "$NOVA_DESKTOP" == "xfce" || "$NOVA_DESKTOP" == "cinnamon" ]]; then
+    install -d -m 0755 /etc/xdg/autostart
+    cat > /etc/xdg/autostart/nova-polkit-agent.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=PolicyKit Authentication Agent
+Exec=lxpolkit
+NoDisplay=true
+EOF
+fi
+
+if [[ "$NOVA_DESKTOP" == "hyprland" ]]; then
+    echo "==> Installing NOVA Hyprland desktop configuration"
+    install -D -m 0644 /usr/share/nova/hyprland/hyprland.conf /etc/skel/.config/hypr/hyprland.conf
+    install -D -m 0644 /usr/share/nova/hyprland/hyprpaper.conf /etc/skel/.config/hypr/hyprpaper.conf
+    install -D -m 0644 /usr/share/nova/hyprland/waybar.jsonc /etc/skel/.config/waybar/config.jsonc
+    install -D -m 0644 /usr/share/nova/hyprland/waybar.css /etc/skel/.config/waybar/style.css
+    install -D -m 0644 /usr/share/nova/hyprland/hyprland.conf /home/nova-live/.config/hypr/hyprland.conf
+    install -D -m 0644 /usr/share/nova/hyprland/hyprpaper.conf /home/nova-live/.config/hypr/hyprpaper.conf
+    install -D -m 0644 /usr/share/nova/hyprland/waybar.jsonc /home/nova-live/.config/waybar/config.jsonc
+    install -D -m 0644 /usr/share/nova/hyprland/waybar.css /home/nova-live/.config/waybar/style.css
 fi
 
 if [[ "$NOVA_DESKTOP" == "kde" ]]; then
     echo "==> Setting the default KDE appearance to Breeze Dark"
-    mkdir -p /etc/xdg /etc/skel/.config /home/nova/.config
+    mkdir -p /etc/xdg /etc/skel/.config /home/nova-live/.config
     cat > /etc/xdg/kdeglobals <<'EOF'
 [General]
 ColorScheme=BreezeDark
@@ -358,20 +481,20 @@ LookAndFeelPackage=org.kde.breezedark.desktop
 widgetStyle=Breeze
 EOF
     install -D -m 0644 /etc/xdg/kdeglobals /etc/skel/.config/kdeglobals
-    install -D -m 0644 /etc/xdg/kdeglobals /home/nova/.config/kdeglobals
+    install -D -m 0644 /etc/xdg/kdeglobals /home/nova-live/.config/kdeglobals
     cat > /etc/xdg/plasmarc <<'EOF'
 [Theme]
 name=breeze-dark
 EOF
     install -D -m 0644 /etc/xdg/plasmarc /etc/skel/.config/plasmarc
-    install -D -m 0644 /etc/xdg/plasmarc /home/nova/.config/plasmarc
+    install -D -m 0644 /etc/xdg/plasmarc /home/nova-live/.config/plasmarc
 fi
 # Ensure the live user's home and config directories exist for every desktop.
 # Use install -d so ownership is applied at creation time, including on Cinnamon.
-install -d -m 0755 -o nova -g nova /home/nova
-install -d -m 0755 -o nova -g nova /home/nova/.config
-test -d /home/nova/.config
-test "$(stat -c '%U:%G' /home/nova/.config)" = "nova:nova"
+install -d -m 0755 -o nova -g nova /home/nova-live
+install -d -m 0755 -o nova -g nova /home/nova-live/.config
+test -d /home/nova-live/.config
+test "$(stat -c '%U:%G' /home/nova-live/.config)" = "nova:nova"
 
 echo "==> Configuring Fastfetch"
 
@@ -437,9 +560,14 @@ if [[ "$NOVA_INIT" == "openrc" ]]; then
     rc-update add dbus default
     rc-update add elogind default
     rc-update add network-manager default
+    rc-update add bluetooth default
+    test -x /etc/init.d/network-manager
+    test -x /etc/init.d/bluetooth
+    test -L /etc/runlevels/default/network-manager
+    test -L /etc/runlevels/default/bluetooth
     rc-update add "$DISPLAY_MANAGER_SERVICE" default
 else
-    systemctl --root=/ enable dbus.service NetworkManager.service "$DISPLAY_MANAGER_SERVICE.service"
+    systemctl --root=/ enable dbus.service NetworkManager.service bluetooth.service "$DISPLAY_MANAGER_SERVICE.service"
 fi
 
 
@@ -480,13 +608,13 @@ mkdir -p "$ROOTFS/usr/share/applications"
 CALAMARES_DESKTOP="$ROOTFS/usr/share/applications/nova-installer.desktop"
 
 if [[ -s "$CALAMARES_DESKTOP" ]]; then
-    mkdir -p "$ROOTFS/home/nova/Desktop"
-    cp "$CALAMARES_DESKTOP" "$ROOTFS/home/nova/Desktop/Install NOVA Linux.desktop"
-    chmod 0755 "$ROOTFS/home/nova/Desktop/Install NOVA Linux.desktop"
+    mkdir -p "$ROOTFS/home/nova-live/Desktop"
+    cp "$CALAMARES_DESKTOP" "$ROOTFS/home/nova-live/Desktop/Install NOVA Linux.desktop"
+    chmod 0755 "$ROOTFS/home/nova-live/Desktop/Install NOVA Linux.desktop"
 
-    NOVA_UID="$(chroot "$ROOTFS" id -u nova)"
-    NOVA_GID="$(chroot "$ROOTFS" id -g nova)"
-    chown -R "$NOVA_UID:$NOVA_GID" "$ROOTFS/home/nova"
+    NOVA_UID="$(chroot "$ROOTFS" id -u nova-live)"
+    NOVA_GID="$(chroot "$ROOTFS" id -g nova-live)"
+    chown -R "$NOVA_UID:$NOVA_GID" "$ROOTFS/home/nova-live"
 else
     echo "ERROR: NOVA Calamares desktop entry was not created." >&2
     exit 1
@@ -498,9 +626,57 @@ if [[ -f "$PWD/Nova Wallpaper.png" ]]; then
     install -D -m 0644 \
         "$PWD/Nova Wallpaper.png" \
         "$ROOTFS/usr/share/wallpapers/Vibes/Nova Wallpaper.png"
+
+    # Provide a tray-based Wi-Fi control on lightweight desktops.
+    if [[ "$DESKTOP" == "xfce" || "$DESKTOP" == "cinnamon" || "$DESKTOP" == "mate" || "$DESKTOP" == "lxde" || "$DESKTOP" == "lxqt" ]]; then
+        install -d -m 0755 "$ROOTFS/etc/xdg/autostart"
+        cat > "$ROOTFS/etc/xdg/autostart/nm-applet.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Network Connections
+Comment=Manage wired and wireless network connections
+Exec=nm-applet
+Terminal=false
+X-GNOME-Autostart-enabled=true
+EOF
+    fi
+
+    # Seed wallpaper settings for the live user and future users. The ISO
+    # uses --no-install-recommends, so PCManFM managers are installed above.
+    case "$DESKTOP" in
+        lxde)
+            install -d -m 0755 "$ROOTFS/home/nova-live/.config/pcmanfm/LXDE"
+            cat > "$ROOTFS/home/nova-live/.config/pcmanfm/LXDE/desktop-items-0.conf" <<'EOF'
+[*]
+wallpaper_mode=stretch
+wallpaper=/usr/share/wallpapers/Vibes/Nova Wallpaper.png
+desktop_bg=#10131b
+desktop_fg=#ffffff
+desktop_shadow=#000000
+show_wm_menu=1
+EOF
+            install -D -m 0644 "$ROOTFS/home/nova-live/.config/pcmanfm/LXDE/desktop-items-0.conf" \
+                "$ROOTFS/etc/skel/.config/pcmanfm/LXDE/desktop-items-0.conf"
+            ;;
+        lxqt)
+            install -d -m 0755 "$ROOTFS/home/nova-live/.config/pcmanfm-qt/lxqt"
+            cat > "$ROOTFS/home/nova-live/.config/pcmanfm-qt/lxqt/settings.conf" <<'EOF'
+[Desktop]
+WallpaperMode=stretch
+Wallpaper=/usr/share/wallpapers/Vibes/Nova Wallpaper.png
+BgColor=#10131b
+FgColor=#ffffff
+ShadowColor=#000000
+EOF
+            install -D -m 0644 "$ROOTFS/home/nova-live/.config/pcmanfm-qt/lxqt/settings.conf" \
+                "$ROOTFS/etc/skel/.config/pcmanfm-qt/lxqt/settings.conf"
+            ;;
+    esac
 else
     echo "NOTICE: Nova Wallpaper.png not found."
 fi
+
+chroot "$ROOTFS" chown -R nova-live:nova-live /home/nova-live/.config
 
 echo "==> Preparing the live root mount points"
 
@@ -551,7 +727,7 @@ set timeout=5
 set default=0
 
 menuentry "NOVA Linux Live" {
-    linux /live/vmlinuz boot=live components quiet splash username=nova hostname=nova console=tty0 console=ttyS0,115200n8 rw
+    linux /live/vmlinuz boot=live components quiet splash username=nova-live hostname=nova console=tty0 console=ttyS0,115200n8 rw
     initrd /live/initrd.img
 }
 EOF

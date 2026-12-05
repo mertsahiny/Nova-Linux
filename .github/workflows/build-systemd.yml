@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        desktop: [kde, gnome, xfce, cinnamon, lxqt, lxde, mate]
+        desktop: [kde, gnome, xfce, cinnamon, lxqt, lxde, mate, hyprland]
     steps:
       - uses: actions/checkout@v4
         name: Checkout NOVA

@@ -1,0 +1,4 @@
+type: job
+name: NOVA UEFI isolation guard
+interface: python
+script: main.py
