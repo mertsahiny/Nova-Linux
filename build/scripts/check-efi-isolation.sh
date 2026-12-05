@@ -54,7 +54,7 @@ while IFS= read -r line; do
         continue
     fi
 
-    if [[ "$line" =~ HD\([0-9]+,GPT,([[:xdigit:]-]+), ]]; then
+    if [[ "$line" =~ HD\([0-9]+,GPT,([[:xdigit:]-]+),]]; then
         existing_guid="${BASH_REMATCH[1],,}"
         if [[ "$existing_guid" == "$selected_guid" ]]; then
             echo "Refusing to install NOVA into an EFI partition already used by an existing OS." >&2
