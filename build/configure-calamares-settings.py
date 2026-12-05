@@ -52,7 +52,7 @@ def insert_before_once(anchor: str, item: str) -> None:
 
     def replace(match: re.Match[str]) -> str:
         indent = match.group(1)
-        return f"{indent}- {item}\\n{indent}- {anchor}"
+        return f"{indent}- {item}\n{indent}- {anchor}"
 
     text, count = re.subn(pattern, replace, text, count=1)
     if count != 1:
@@ -68,7 +68,7 @@ def insert_after_once(anchor: str, item: str) -> None:
 
     def replace(match: re.Match[str]) -> str:
         indent = match.group(1)
-        return f"{indent}- {anchor}\\n{indent}- {item}"
+        return f"{indent}- {anchor}\n{indent}- {item}"
 
     text, count = re.subn(pattern, replace, text, count=1)
     if count != 1:
@@ -87,7 +87,7 @@ def insert_before_exec_item(anchor: str, item: str) -> None:
 
     def replace(match: re.Match[str]) -> str:
         indent = match.group(1)
-        return f"{indent}- {item}\\n{indent}- {anchor}"
+        return f"{indent}- {item}\n{indent}- {anchor}"
 
     exec_tail, count = re.subn(pattern, replace, exec_tail, count=1)
     if count != 1:
