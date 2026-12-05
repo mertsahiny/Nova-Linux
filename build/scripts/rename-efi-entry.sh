@@ -2,6 +2,13 @@
 set -Eeuo pipefail
 
 target_root="${1:?target root mount path is required}"
+if [[ ! -d /sys/firmware/efi/efivars ]]; then
+    echo "NOVA EFI entry rename requires UEFI firmware mode." >&2
+    exit 1
+fi
+if ! mountpoint -q /sys/firmware/efi/efivars; then
+    mount -t efivarfs efivarfs /sys/firmware/efi/efivars
+fi
 esp_mount="${target_root%/}/boot/efi"
 
 esp_source="$(findmnt --noheadings --raw --output SOURCE --mountpoint "$esp_mount" 2>/dev/null || true)"
