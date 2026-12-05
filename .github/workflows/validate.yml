@@ -50,7 +50,7 @@ jobs:
           grep -Fq 'installEFIFallback: false' build/calamares/bootloader.conf
           grep -Fq 'bootloaderEntryName: "NOVA Linux"' build/calamares/branding.desc
           grep -Fq 'insert_before_exec_item("partition", "nova-efi-guard")' build/configure-calamares-settings.py
-          grep -Fq 'install_choice != "manual"' build/calamares/modules/nova-efi-guard/main.py
+          grep -Fq 'choices.get("install") != "manual"' build/calamares/modules/nova-efi-guard/main.py
           grep -Fq 'nova-protected-esp-guids' build/calamares/modules/nova-efi-guard/main.py
           grep -Fq 'nova-protected-root-devices' build/scripts/check-efi-isolation.sh
           grep -Fq 'insert_before_exec_item("users", "shellprocess@nova-live-cleanup")' build/configure-calamares-settings.py
