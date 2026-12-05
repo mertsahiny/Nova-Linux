@@ -21,7 +21,7 @@ For a same-disk dual-boot setup, use free space to create:
 
 The NOVA EFI partition must be separate from the EFI partition used by Debian. Do not select Debian's existing EFI partition for formatting. The root partition must also be new space, not Debian's existing root or home partition.
 
-In Calamares, choose manual partitioning, select the new NOVA partitions, assign the mount points shown above, and review the summary carefully. Only the new NOVA partitions should be marked for formatting.
+In Calamares, choose manual partitioning, select the new NOVA partitions, assign the mount points shown above, and review the summary carefully. Only the new NOVA partitions should be marked for formatting. The installer blocks the automated erase, replace, and alongside choices before any partition changes are applied.
 
 ## Boot menu
 
@@ -34,6 +34,7 @@ The NOVA GRUB menu identifies the system as NOVA Linux. NOVA also enables os-pro
 Before Calamares applies partition changes, NOVA checks that:
 
 - The installer was booted in UEFI mode.
+- Manual partitioning was explicitly selected; automated erase, replace, and alongside modes are refused.
 - The selected EFI partition is a GPT EFI System Partition.
 - The selected EFI partition is not the ESP used by the current or known existing OS boot entries.
 - The selected root partition is not detected by os-prober as an existing operating system.
