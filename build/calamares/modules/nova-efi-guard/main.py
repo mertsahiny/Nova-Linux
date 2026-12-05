@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Prevent NOVA's installer from reusing another OS's EFI or root partition."""
+"""Snapshot existing OS boot partitions before NOVA's partitioning job."""
 
 import os
 import re
 import subprocess
-import tempfile
+from pathlib import Path
 
 import libcalamares
 
 
 EFI_SYSTEM_PARTITION_TYPE = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
-PROTECTED_ENTRY_NAMES = re.compile(
-    r"(debian|ubuntu|windows boot manager|fedora|opensuse|archlinux|arch linux)", re.IGNORECASE
-)
+PROTECTED_ESP_FILE = Path("/run/nova-protected-esp-guids")
+PROTECTED_ROOT_FILE = Path("/run/nova-protected-root-devices")
 
 
 def command_output(*args):
@@ -23,7 +22,27 @@ def partition_tag(device, tag):
     return command_output("blkid", "-s", tag, "-o", "value", device).lower()
 
 
-def efi_entry_partition_guids():
+def existing_efi_partition_guids():
+    """Record every ESP already present, including ESPs without NVRAM entries."""
+    output = command_output(
+        "lsblk", "--noheadings", "--list", "--paths", "--output", "NAME,PARTTYPE"
+    )
+    guids = set()
+
+    for line in output.splitlines():
+        fields = line.split()
+        if len(fields) < 2 or fields[1].lower() != EFI_SYSTEM_PARTITION_TYPE:
+            continue
+        try:
+            guids.add(partition_tag(fields[0], "PARTUUID"))
+        except subprocess.CalledProcessError:
+            raise RuntimeError(f"Could not identify existing EFI partition {fields[0]}.")
+
+    return guids
+
+
+def existing_efi_entry_guids():
+    """Record EFI partitions referenced by current firmware boot entries."""
     if not os.path.isdir("/sys/firmware/efi/efivars"):
         raise RuntimeError("The installer was not booted in UEFI mode.")
 
@@ -35,53 +54,12 @@ def efi_entry_partition_guids():
         )
 
     output = command_output("efibootmgr", "-v")
-    current_output = command_output("efibootmgr")
-    current_match = re.search(r"(?m)^BootCurrent:\s*([0-9a-fA-F]{4})", current_output)
-    current_id = current_match.group(1).lower() if current_match else None
-    protected = set()
-
+    guids = set()
     for line in output.splitlines():
-        match = re.match(r"^Boot([0-9a-fA-F]{4})\*?\s+(.*)$", line)
-        if not match:
-            continue
-        entry_id, description = match.group(1).lower(), match.group(2)
-        if entry_id != current_id and not PROTECTED_ENTRY_NAMES.search(description):
-            continue
-        partition_match = re.search(r"HD\(\d+,GPT,([0-9a-fA-F-]+),", line)
-        if partition_match:
-            protected.add(partition_match.group(1).lower())
-
-    return protected
-
-
-def existing_efi_files(device):
-    # NVRAM entries are not always present (for example, after a firmware
-    # reset), so inspect an existing filesystem on the selected ESP too.
-    try:
-        filesystem = partition_tag(device, "TYPE")
-    except subprocess.CalledProcessError:
-        filesystem = ""
-    if not filesystem:
-        return []
-
-    with tempfile.TemporaryDirectory(prefix="nova-esp-check-") as mountpoint:
-        mounted = subprocess.run(
-            ["mount", "-o", "ro,nosuid,nodev,noexec", device, mountpoint],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        if mounted.returncode != 0:
-            raise RuntimeError(
-                f"Cannot inspect the existing EFI filesystem on {device}: {mounted.stderr.strip()}"
-            )
-        try:
-            efi_root = os.path.join(mountpoint, "EFI")
-            if not os.path.isdir(efi_root):
-                return []
-            return sorted(os.listdir(efi_root))
-        finally:
-            subprocess.run(["umount", mountpoint], check=True)
+        match = re.search(r"HD\(\d+,GPT,([0-9a-fA-F-]+),", line)
+        if match:
+            guids.add(match.group(1).lower())
+    return guids
 
 
 def detected_os_devices():
@@ -103,95 +81,39 @@ def detected_os_devices():
 def run():
     storage = libcalamares.globalstorage
 
-    # Do not permit Calamares' automated erase/replace/alongside modes. Those
-    # modes can repartition a whole disk before the later checks can protect it.
+    # Automated erase/replace/alongside modes can repartition a whole disk.
+    # Require manual mode before Calamares starts any partition jobs.
     choices = storage.value("partitionChoices") or {}
-    install_choice = choices.get("install")
-    if install_choice != "manual":
+    if choices.get("install") != "manual":
         return (
             "Choose manual partitioning",
             "NOVA only permits manual partitioning in this safety-first installer. "
-            "The erase, replace, and alongside modes are disabled so the installer "
+            "The erase, replace, and alongside modes are refused so the installer "
             "cannot automatically repartition a disk containing Debian.",
         )
 
-    firmware = storage.value("firmwareType")
-    if firmware != "efi":
+    if storage.value("firmwareType") != "efi":
         return (
             "NOVA requires UEFI mode",
-            "For safe side-by-side installation, reboot the installer using the UEFI USB entry. "
-            "Legacy BIOS installation is not enabled by this safety-first installer.",
+            "Reboot the installer using the UEFI USB entry. Legacy BIOS installation "
+            "is intentionally disabled in this safety-first installer.",
         )
-
-    partitions = storage.value("partitions") or []
-    esp_mount = storage.value("efiSystemPartition") or "/boot/efi"
-    esp = next((p for p in partitions if p.get("mountPoint") == esp_mount), None)
-    root = next((p for p in partitions if p.get("mountPoint") == "/"), None)
-
-    if not esp or not esp.get("device"):
-        return (
-            "NOVA EFI partition is missing",
-            "In manual partitioning, assign a separate GPT EFI System Partition to /boot/efi.",
-        )
-    if not root or not root.get("device"):
-        return ("NOVA root partition is missing", "Assign a new partition to the / mount point.")
-
-    esp_device = os.path.realpath(esp["device"])
-    root_device = os.path.realpath(root["device"])
-    if esp_device == root_device:
-        return ("Invalid partition layout", "The EFI System Partition and NOVA root partition must be separate.")
 
     try:
-        esp_type = partition_tag(esp_device, "PARTTYPE")
-        if esp_type != EFI_SYSTEM_PARTITION_TYPE:
-            return (
-                "Invalid EFI partition",
-                f"{esp_device} is not a GPT EFI System Partition. Choose a FAT32 EFI System Partition.",
-            )
-
-        try:
-            esp_filesystem = partition_tag(esp_device, "TYPE")
-        except subprocess.CalledProcessError:
-            esp_filesystem = ""
-        if esp_filesystem and esp_filesystem not in ("vfat", "fat"):
-            return (
-                "Invalid EFI filesystem",
-                f"{esp_device} uses {esp_filesystem}, but NOVA's EFI System Partition must be FAT32.",
-            )
-
-        selected_esp_guid = partition_tag(esp_device, "PARTUUID")
-        protected_guids = efi_entry_partition_guids()
-        if selected_esp_guid in protected_guids:
-            return (
-                "NOVA EFI partition overlaps another operating system",
-                "The selected EFI partition is already used by the running OS or another detected OS. "
-                "Do not format or reuse Debian's existing EFI partition. Create a separate EFI System Partition "
-                "for NOVA and mount it at /boot/efi.",
-            )
-
-        existing_efi = existing_efi_files(esp_device)
-        if existing_efi:
-            return (
-                "NOVA EFI partition is not empty",
-                f"The selected EFI partition already contains EFI files: {', '.join(existing_efi)}. "
-                "NOVA requires a separate empty EFI System Partition so it cannot overwrite another bootloader.",
-            )
-
-        existing_os_devices = detected_os_devices()
-        if root_device in existing_os_devices:
-            return (
-                "NOVA root partition overlaps an existing operating system",
-                f"{root_device} contains an operating system detected by os-prober. "
-                "Choose a new partition for NOVA instead of formatting an existing OS partition.",
-            )
+        esp_guids = existing_efi_partition_guids() | existing_efi_entry_guids()
+        root_devices = detected_os_devices()
     except (OSError, subprocess.SubprocessError, RuntimeError) as error:
         return (
-            "NOVA could not verify disk isolation",
-            f"The installer stopped before changing partitions because it could not verify the selected "
-            f"EFI/root partitions safely: {error}",
+            "NOVA could not snapshot existing operating systems",
+            f"The installer stopped before partitioning because it could not record "
+            f"existing EFI/root partitions safely: {error}",
         )
 
+    PROTECTED_ESP_FILE.write_text("".join(f"{guid}\n" for guid in sorted(esp_guids)), encoding="utf-8")
+    PROTECTED_ROOT_FILE.write_text("".join(f"{device}\n" for device in sorted(root_devices)), encoding="utf-8")
+
     libcalamares.utils.debug(
-        f"NOVA disk-isolation guard passed: root={root_device}, ESP={esp_device}"
+        f"NOVA pre-partition snapshot: {len(esp_guids)} existing ESP(s), "
+        f"{len(root_devices)} detected OS root partition(s)."
     )
     return None
