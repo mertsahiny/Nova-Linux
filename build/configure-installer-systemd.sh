@@ -45,6 +45,14 @@ if [[ -z "$SHELLPROCESS_MODULE" ]]; then
     exit 1
 fi
 
+NOVA_GUARD_MODULE="/usr/lib/calamares/modules/nova-efi-guard/module.desc"
+if [[ ! -s "$NOVA_GUARD_MODULE" || ! -s "/usr/lib/calamares/modules/nova-efi-guard/main.py" ]]; then
+    echo "ERROR: NOVA's pre-partition disk isolation module is missing." >&2
+    exit 1
+fi
+command -v efibootmgr >/dev/null 2>&1
+command -v os-prober >/dev/null 2>&1
+
 SYSTEMD_MODULE="$(find /usr/lib -path '*/calamares/modules/services-systemd/module.desc' -print -quit)"
 if [[ -z "$SYSTEMD_MODULE" ]]; then
     echo "ERROR: Calamares was built without its systemd services module." >&2
