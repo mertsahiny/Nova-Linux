@@ -5,6 +5,7 @@ set -Eeuo pipefail
 # installed OS so the user selected in Calamares is the only normal account.
 if id nova-live >/dev/null 2>&1; then
     userdel --remove nova-live
+    groupdel nova-live 2>/dev/null || true
 fi
 rm -f /etc/sudoers.d/90-nova-live
 
