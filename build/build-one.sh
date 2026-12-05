@@ -502,6 +502,20 @@ if [[ -f "$PWD/Nova Wallpaper.png" ]]; then
         "$PWD/Nova Wallpaper.png" \
         "$ROOTFS/usr/share/wallpapers/Vibes/Nova Wallpaper.png"
 
+    # Provide a tray-based Wi-Fi control on lightweight desktops.
+    if [[ "$DESKTOP" == "lxde" || "$DESKTOP" == "lxqt" ]]; then
+        install -d -m 0755 "$ROOTFS/etc/xdg/autostart"
+        cat > "$ROOTFS/etc/xdg/autostart/nm-applet.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Network Connections
+Comment=Manage wired and wireless network connections
+Exec=nm-applet
+Terminal=false
+X-GNOME-Autostart-enabled=true
+EOF
+    fi
+
     # Seed wallpaper settings for the live user and future users. The ISO
     # uses --no-install-recommends, so PCManFM managers are installed above.
     case "$DESKTOP" in
