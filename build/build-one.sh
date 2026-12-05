@@ -225,7 +225,7 @@ case "$NOVA_DESKTOP" in
     hyprland)
         DISPLAY_MANAGER="sddm"
         DISPLAY_MANAGER_SERVICE="sddm"
-        DESKTOP_PACKAGES=(hyprland xwayland waybar wofi foot mako-notifier pavucontrol hyprpaper hyprpolkitagent hyprlock xdg-desktop-portal-hyprland xdg-desktop-portal-gtk)
+        DESKTOP_PACKAGES=(hyprland xwayland waybar wofi foot mako-notifier pavucontrol fonts-font-awesome hyprpaper hyprpolkitagent hyprlock xdg-desktop-portal-hyprland xdg-desktop-portal-gtk)
         NETWORK_APPLET_PACKAGES=(network-manager-gnome)
         POLKIT_AGENT_PACKAGES=()
         SESSION_FILE="hyprland.desktop"
