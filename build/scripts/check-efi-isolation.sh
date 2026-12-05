@@ -32,6 +32,38 @@ if [[ -z "$selected_guid" ]]; then
     exit 1
 fi
 selected_guid="${selected_guid,,}"
+
+# These snapshots were taken before Calamares began changing partitions.
+# They let this post-partition check identify an ESP/root that belonged to an
+# existing OS even if the partition's filesystem has since been reformatted.
+if [[ ! -s /run/nova-protected-esp-guids || ! -f /run/nova-protected-root-devices ]]; then
+    echo "NOVA's pre-partition OS snapshot is missing; refusing to continue." >&2
+    exit 1
+fi
+if grep -Fxq "$selected_guid" /run/nova-protected-esp-guids; then
+    echo "Refusing to continue: the selected EFI partition existed before NOVA partitioning." >&2
+    echo "Do not reuse Debian's EFI partition. Create a new, empty ESP for NOVA." >&2
+    exit 1
+fi
+
+root_source="$(findmnt --noheadings --raw --output SOURCE --mountpoint "$target_root" 2>/dev/null || true)"
+if [[ -z "$root_source" ]]; then
+    echo "Cannot identify the mounted NOVA root partition." >&2
+    exit 1
+fi
+root_source="${root_source%%[*}"
+root_source="$(readlink -f "$root_source")"
+if grep -Fxq "$root_source" /run/nova-protected-root-devices; then
+    echo "Refusing to continue: the selected NOVA root partition belonged to an existing OS." >&2
+    echo "Do not format Debian's root or home partitions." >&2
+    exit 1
+fi
+
+if [[ "$root_source" == "$(readlink -f "$esp_source")" ]]; then
+    echo "NOVA root and EFI partitions must be separate." >&2
+    exit 1
+fi
+
 esp_type="$(lsblk --noheadings --output PARTTYPE "$esp_source" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
 if [[ "$esp_type" != "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ]]; then
     echo "The selected /boot/efi partition is not a GPT EFI System Partition." >&2
