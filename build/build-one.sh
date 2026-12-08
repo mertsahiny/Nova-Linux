@@ -209,7 +209,16 @@ if [[ "$NOVA_DESKTOP" == "hyprland" ]]; then
         hyprland hyprpaper hyprpolkitagent hyprlock xdg-desktop-portal-hyprland
 fi
 
-apt-get install -y --no-install-recommends \
+APT_OPTIONS=()
+if [[ "$NOVA_DESKTOP" == "hyprland" ]]; then
+    # Hyprland is installed from Trixie Backports. Keep the rest of its
+    # desktop/runtime stack on the same target release so APT does not mix
+    # backports libraries (PipeWire, xkbcommon, Mesa, etc.) with stable
+    # packages that require exact-version dependencies.
+    APT_OPTIONS=(-t trixie-backports)
+fi
+
+apt-get install "${APT_OPTIONS[@]}" -y --no-install-recommends \
     dbus \
     sudo \
     locales \
