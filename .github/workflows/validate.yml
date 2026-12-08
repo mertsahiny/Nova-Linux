@@ -33,8 +33,8 @@ jobs:
           grep -q 'google-chrome-stable' build/build-one.sh
           grep -q 'firefox-esr' build/build-one.sh
           grep -q 'ColorScheme=BreezeDark' build/build-one.sh
-          grep -q 'mate]' .github/workflows/build-openrc.yml
-          grep -q 'mate]' .github/workflows/build-systemd.yml
+          grep -q 'mate, hyprland]' .github/workflows/build-openrc.yml
+          grep -q 'mate, hyprland]' .github/workflows/build-systemd.yml
           grep -q 'hyprland]' .github/workflows/build-openrc.yml
           grep -q 'hyprland]' .github/workflows/build-systemd.yml
           grep -q 'hyprland)' build/build-one.sh
