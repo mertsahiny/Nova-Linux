@@ -61,8 +61,10 @@ jobs:
             echo "ERROR: NOVA live boot panicked." >&2
             exit 1
           fi
-          if ! grep -qiE 'systemd|Reached target.*(Basic|Multi-User)|Started.*Network Manager' "$LOG"; then
-            echo "ERROR: Could not confirm systemd boot (QEMU exit: $QEMU_STATUS)." >&2
+          CLEAN_LOG="$RUNNER_TEMP/nova-systemd-boot-clean.log"
+          sed -E 's/\x1B\[[0-9;?]*[ -/]*[@-~]//g' "$LOG" > "$CLEAN_LOG"
+          if ! grep -qiE 'systemd|Reached target.*(Basic|Multi-User)|Started.*Network Manager|nova login:' "$CLEAN_LOG"; then
+            echo "ERROR: Could not confirm systemd reached userspace (QEMU exit: $QEMU_STATUS)." >&2
             exit 1
           fi
       - name: Upload ISO artifact
