@@ -254,7 +254,7 @@ NOVA_DISPLAY_MANAGER_SERVICE="$DISPLAY_MANAGER_SERVICE" bash /tmp/nova-configure
 
 echo "==> Installing firmware and graphics"
 
-apt-get install -y --no-install-recommends \
+apt-get install "${APT_OPTIONS[@]}" -y --no-install-recommends \
     intel-microcode \
     amd64-microcode \
     firmware-misc-nonfree \
@@ -274,7 +274,7 @@ apt-get install -y --no-install-recommends \
 
 echo "==> Installing gaming packages"
 
-apt-get install -y --no-install-recommends \
+apt-get install "${APT_OPTIONS[@]}" -y --no-install-recommends \
     steam-installer \
     lutris \
     pipx \
