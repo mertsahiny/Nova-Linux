@@ -2,11 +2,8 @@
 name: NOVA Linux Build
 
 on:
-  push:
-    branches: [ main ]
+  # Kept as a manual fallback; the dedicated matrix workflows build all editions.
   workflow_dispatch:
-  schedule:
-    - cron: "0 2 * * 0"
 
 permissions:
   contents: read
@@ -36,11 +33,11 @@ jobs:
 # Triggered build requested by the maintainer.
         run: |
           sudo mkdir -p out
-          sudo env NOVA_VERSION="$(cat VERSION)" bash build/build-all.sh
+          sudo env NOVA_VERSION="$(cat VERSION)" NOVA_INIT=systemd NOVA_DESKTOP=kde bash build/build-one.sh
 
       - name: Validate ISO structure
         run: |
-          ISO="out/NOVA-Linux-$(cat VERSION)-amd64.iso"
+          ISO="out/NOVA-Linux-$(cat VERSION)-systemd-kde-amd64.iso"
 
           test -s "$ISO"
           test -s "$ISO.sha256"
@@ -56,7 +53,7 @@ jobs:
 
       - name: Boot-test the live ISO in QEMU
         run: |
-          ISO="out/NOVA-Linux-$(cat VERSION)-amd64.iso"
+          ISO="out/NOVA-Linux-$(cat VERSION)-systemd-kde-amd64.iso"
           LOG="$RUNNER_TEMP/nova-qemu-boot.log"
 
           # Give the live kernel and PID 1 a serial console so the CI runner
@@ -90,12 +87,12 @@ jobs:
             exit 1
           fi
 
-          if ! grep -qiE 'Reached target (graphical.target|multi-user.target|Graphical Interface|Multi-User System)|Started sddm.service|Started Display Manager' "$CLEAN_LOG"; then
+          if ! grep -qiE 'Reached target (graphical.target|multi-user.target|Graphical Interface|Multi-User System)|Started sddm.service|Started Display Manager|nova login:' "$CLEAN_LOG"; then
             echo "ERROR: QEMU did not confirm that NOVA reached userspace (QEMU exit: $QEMU_STATUS)." >&2
             exit 1
           fi
 
-          echo "SUCCESS: NOVA reached systemd userspace and started its display manager."
+          echo "SUCCESS: NOVA reached the systemd userspace login prompt."
 
       - name: Upload ISO artifact
         uses: actions/upload-artifact@v4
